@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { requireMentor } from "@/lib/auth/authorization";
+import { parseUuid } from "@/lib/mentor/access";
 import { sendMessage } from "@/lib/mentor/chat";
 import { submitMentorRaisedPullRequest } from "@/lib/mentor/raised-pull-requests";
 import { postReview, startReview } from "@/lib/mentor/reviews";
@@ -14,7 +15,7 @@ export type MentorFormState = {
 };
 
 const returnPathPattern =
-  /^\/mentor(?:\/(?:students|pull-requests|reviews|history|tech-stack|chat|profile)(?:\/[0-9a-fA-F-]{36})?)?$/;
+  /^\/mentor(?:\/(?:students|pull-requests|reviews|history|profile)(?:\/[0-9a-fA-F-]{36})?)?$/;
 
 function text(formData: FormData, name: string): string {
   const value = formData.get(name);
@@ -28,18 +29,26 @@ function mentorPath(value: FormDataEntryValue | null, fallback: string): string 
   return value;
 }
 
-function refreshMentorViews(submissionId: string) {
+function refreshMentorViews(submissionId: string, programId: string | null) {
   revalidatePath("/mentor");
   revalidatePath("/mentor/students");
   revalidatePath("/mentor/pull-requests");
   revalidatePath(`/mentor/pull-requests/${submissionId}`);
   revalidatePath("/mentor/reviews");
   revalidatePath("/mentor/history");
-  revalidatePath("/mentor/chat");
+  revalidatePath("/mentor/programs");
+  if (programId) {
+    revalidatePath(`/mentor/programs/${programId}/pull-requests`);
+    revalidatePath(`/mentor/programs/${programId}/pull-requests/${submissionId}`);
+  }
   revalidatePath("/student");
   revalidatePath("/student/submissions");
   revalidatePath("/student/mentor");
   revalidatePath("/student/chat");
+}
+
+function reviewProgramId(value: string): string | null {
+  return parseUuid(value);
 }
 
 export async function startReviewAction(
@@ -47,13 +56,20 @@ export async function startReviewAction(
   formData: FormData,
 ): Promise<MentorFormState> {
   const mentor = await requireMentor();
-  const result = await startReview(mentor.id, text(formData, "submissionId"));
+  const programId = reviewProgramId(text(formData, "programId"));
+  const result = programId
+    ? await startReview(mentor.id, text(formData, "submissionId"), programId)
+    : await startReview(mentor.id, text(formData, "submissionId"));
   if (!result.ok) {
     return { formError: result.message };
   }
 
-  refreshMentorViews(result.data.submissionId);
-  redirect(`/mentor/pull-requests/${result.data.submissionId}?started=1`);
+  refreshMentorViews(result.data.submissionId, programId);
+  redirect(
+    programId
+      ? `/mentor/programs/${programId}/pull-requests/${result.data.submissionId}?started=1`
+      : `/mentor/pull-requests/${result.data.submissionId}?started=1`,
+  );
 }
 
 export async function postReviewAction(
@@ -61,16 +77,24 @@ export async function postReviewAction(
   formData: FormData,
 ): Promise<MentorFormState> {
   const mentor = await requireMentor();
-  const result = await postReview(mentor.id, text(formData, "submissionId"), {
+  const programId = reviewProgramId(text(formData, "programId"));
+  const review = {
     decision: text(formData, "decision"),
     comment: text(formData, "comment"),
-  });
+  };
+  const result = programId
+    ? await postReview(mentor.id, text(formData, "submissionId"), review, programId)
+    : await postReview(mentor.id, text(formData, "submissionId"), review);
   if (!result.ok) {
     return { formError: result.message, fieldErrors: result.fieldErrors };
   }
 
-  refreshMentorViews(result.data.submissionId);
-  redirect(`/mentor/pull-requests/${result.data.submissionId}?reviewed=1`);
+  refreshMentorViews(result.data.submissionId, programId);
+  redirect(
+    programId
+      ? `/mentor/programs/${programId}/pull-requests/${result.data.submissionId}?reviewed=1`
+      : `/mentor/pull-requests/${result.data.submissionId}?reviewed=1`,
+  );
 }
 
 export async function sendMessageAction(
@@ -83,7 +107,7 @@ export async function sendMessageAction(
     return { formError: result.message, fieldErrors: result.fieldErrors };
   }
 
-  refreshMentorViews(result.data.submissionId);
+  refreshMentorViews(result.data.submissionId, null);
   const path = mentorPath(formData.get("returnTo"), `/mentor/pull-requests/${result.data.submissionId}`);
   redirect(`${path}?sent=1`);
 }
@@ -102,6 +126,6 @@ export async function submitRaisedPullRequestAction(
   }
 
   revalidatePath("/mentor/raised-prs");
-  revalidatePath("/superadmin/pull-requests/mentors");
+  revalidatePath("/superadmin/pull-requests", "layout");
   return {};
 }

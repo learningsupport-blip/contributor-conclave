@@ -1,17 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { passwordMatchStatus } from "@/lib/auth/password-match";
-import { loginSchema, passwordSchema, studentRegistrationSchema } from "@/lib/auth/validation";
+import { githubUsernameSchema, loginSchema, mobileNumberSchema, passwordSchema, studentRegistrationSchema } from "@/lib/auth/validation";
 
 const student = {
   firstName: "Sita",
   lastName: "Student",
   email: "Sita@Example.test",
-  niatId: "NIAT-1",
-  universityId: "00000000-0000-4000-8000-000000000101",
-  batchId: "00000000-0000-4000-8000-000000000102",
-  githubUsername: "Sita-Student",
-  mobileNumber: "9876543210",
+  associated: "yes",
+  productId: "00000000-0000-4000-8000-000000000101",
   password: "Test-password-1",
   confirmPassword: "Test-password-1",
 };
@@ -31,13 +28,23 @@ describe("registration and login validation", () => {
     expect(passwordMatchStatus("Test-password-1", "Test-password-1")).toBe("match");
   });
 
-  it("lowercases email and GitHub username and rejects a mismatched confirmation", () => {
+  it("asks for a NIAT or Non NIAT product only when the student is associated", () => {
     const parsed = studentRegistrationSchema.safeParse(student);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
       expect(parsed.data.email).toBe("sita@example.test");
-      expect(parsed.data.githubUsername).toBe("sita-student");
+      expect(parsed.data.productId).toBe(student.productId);
     }
+
+    const declined = studentRegistrationSchema.safeParse({ ...student, associated: "no", productId: student.productId });
+    expect(declined.success).toBe(true);
+    if (declined.success) {
+      expect(declined.data.productId).toBeUndefined();
+    }
+
+    expect(studentRegistrationSchema.safeParse({ ...student, associated: "yes", productId: "" }).success).toBe(false);
+    expect(studentRegistrationSchema.safeParse({ ...student, associated: "" }).success).toBe(false);
+    expect(githubUsernameSchema.safeParse("Sita-Student").data).toBe("sita-student");
 
     const mismatch = studentRegistrationSchema.safeParse({
       ...student,
@@ -48,16 +55,16 @@ describe("registration and login validation", () => {
 
   it("stores an Indian mobile number in international form", () => {
     for (const entry of ["9876543210", "+91 98765 43210", "919876543210", "09876543210"]) {
-      const parsed = studentRegistrationSchema.safeParse({ ...student, mobileNumber: entry });
+      const parsed = mobileNumberSchema.safeParse(entry);
       expect(parsed.success).toBe(true);
       if (parsed.success) {
-        expect(parsed.data.mobileNumber).toBe("+919876543210");
+        expect(parsed.data).toBe("+919876543210");
       }
     }
 
-    expect(studentRegistrationSchema.safeParse({ ...student, mobileNumber: "" }).success).toBe(false);
-    expect(studentRegistrationSchema.safeParse({ ...student, mobileNumber: "12345" }).success).toBe(false);
-    expect(studentRegistrationSchema.safeParse({ ...student, mobileNumber: "5876543210" }).success).toBe(false);
+    expect(mobileNumberSchema.safeParse("").success).toBe(false);
+    expect(mobileNumberSchema.safeParse("12345").success).toBe(false);
+    expect(mobileNumberSchema.safeParse("5876543210").success).toBe(false);
   });
 
   it("rejects an empty login password", () => {

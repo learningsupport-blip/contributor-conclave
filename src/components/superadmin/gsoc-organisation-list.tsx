@@ -11,16 +11,29 @@ import { Pager } from "@/components/admin/pager";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { buttonCorners, controlClass, focusRing } from "@/components/ui/styles";
 
-function resourcesHref(page: number, query: string): string {
+export type OrganisationStatusFilter = "" | "approved" | "disapproved";
+
+function resourcesHref(page: number, query: string, status: OrganisationStatusFilter): string {
   const search = new URLSearchParams();
   if (query) {
     search.set("q", query);
+  }
+  if (status) {
+    search.set("status", status);
   }
   if (page > 1) {
     search.set("page", String(page));
   }
   const value = search.toString();
   return value ? `/superadmin/resources?${value}` : "/superadmin/resources";
+}
+
+function FilterIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.75">
+      <path d="M4 5h16l-6.2 7.2V19l-3.6-1.8v-5L4 5z" />
+    </svg>
+  );
 }
 
 export type GsocOrganisationRow = {
@@ -260,32 +273,31 @@ function OrganisationCard({ organisation }: { organisation: GsocOrganisationRow 
 }
 
 export function GsocOrganisationList({
-  year,
   organisations,
   page,
   total,
   pageSize,
   query,
+  status = "",
 }: {
-  year: number;
   organisations: GsocOrganisationRow[];
   page: number;
   total: number;
   pageSize: number;
   query: string;
+  status?: OrganisationStatusFilter;
 }) {
+  const filterClass = (selected: boolean) =>
+    `inline-flex h-10 items-center px-3 text-sm font-medium ${buttonCorners} ${focusRing} ${
+      selected
+        ? "border border-ink bg-ink text-paper dark:border-paper dark:bg-paper dark:text-ink"
+        : "border border-ink/20 dark:border-paper/25"
+    }`;
   return (
-    <section className="flex flex-col gap-4" aria-labelledby="gsoc-organisations-heading">
-      <div className="flex flex-col gap-2">
-        <h2 id="gsoc-organisations-heading" className="text-xl font-semibold">
-          GSoC organisations, {year}
-        </h2>
-        <p className="max-w-2xl text-sm text-ink/75 dark:text-paper/75">
-          Twelve organisations are shown at a time from the saved GSoC list. Approve any organisation to add it here. Students see it when it shares a tech stack they choose. Disapprove removes it from that list.
-        </p>
-      </div>
-      <form method="get" action="/superadmin/resources" className="flex max-w-sm flex-col gap-2">
-        <label htmlFor="gsoc-organisation-search" className="text-sm font-medium">
+    <section className="flex flex-col gap-4" aria-label="GSoC organisations">
+      <form method="get" action="/superadmin/resources" className="flex flex-wrap items-center gap-3">
+        {status ? <input type="hidden" name="status" value={status} /> : null}
+        <label htmlFor="gsoc-organisation-search" className="text-sm font-medium whitespace-nowrap">
           Search organisations
         </label>
         <input
@@ -293,14 +305,23 @@ export function GsocOrganisationList({
           name="q"
           defaultValue={query}
           type="search"
-          className={controlClass}
+          className={`${controlClass} min-w-48 flex-1`}
         />
         <button
           type="submit"
-          className={`inline-flex h-10 w-fit items-center justify-center border border-ink/20 px-4 text-sm font-medium dark:border-paper/25 ${buttonCorners} ${focusRing}`}
+          className={`inline-flex h-10 items-center justify-center border border-ink/20 px-4 text-sm font-medium dark:border-paper/25 ${buttonCorners} ${focusRing}`}
         >
           Search
         </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <FilterIcon />
+          <a href={resourcesHref(1, query, status === "approved" ? "" : "approved")} className={filterClass(status === "approved")} aria-current={status === "approved" ? "true" : undefined}>
+            Approved
+          </a>
+          <a href={resourcesHref(1, query, status === "disapproved" ? "" : "disapproved")} className={filterClass(status === "disapproved")} aria-current={status === "disapproved" ? "true" : undefined}>
+            Disapproved
+          </a>
+        </div>
       </form>
       {organisations.length === 0 ? (
         <p className="text-sm text-ink/70 dark:text-paper/70">No organisations matched your search.</p>
@@ -315,7 +336,7 @@ export function GsocOrganisationList({
         page={page}
         total={total}
         pageSize={pageSize}
-        href={(nextPage) => resourcesHref(nextPage, query)}
+        href={(nextPage) => resourcesHref(nextPage, query, status)}
       />
     </section>
   );

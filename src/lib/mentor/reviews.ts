@@ -8,6 +8,7 @@ import {
   type MentorError,
   type MentorSuccess,
 } from "@/lib/mentor/access";
+import { findPodSubmission } from "@/lib/mentor/pod-pull-requests";
 import { MENTOR_PAGE_SIZE, paged, type MentorPage } from "@/lib/mentor/query";
 import { parseReview } from "@/lib/mentor/validation";
 import { db } from "@/lib/db";
@@ -34,6 +35,8 @@ export type PullRequestDetail = {
   reviewState: ReviewState;
   canStart: boolean;
   canReview: boolean;
+  podName: string | null;
+  organisationName: string | null;
   reviewsTruncated: boolean;
   reviews: MentorReviewRecord[];
   messagesTruncated: boolean;
@@ -80,22 +83,48 @@ function nextStatus(decision: ReviewDecision): PRSubmissionStatus {
   return decision === "APPROVED" ? "APPROVED" : "CHANGES_REQUESTED";
 }
 
+async function reviewTarget(mentorId: string, submissionId: string, programId?: string) {
+  if (programId) {
+    const access = await findPodSubmission(mentorId, programId, submissionId);
+    return access
+      ? {
+          submissionId: access.submissionId,
+          studentUserId: access.studentUserId,
+          podName: access.podName,
+          organisationName: access.organisationName,
+        }
+      : null;
+  }
+
+  const assignment = await loadActiveAssignment(mentorId, submissionId);
+  if (!assignment) {
+    return null;
+  }
+  return {
+    submissionId: assignment.prSubmission.id,
+    studentUserId: assignment.prSubmission.student.userId,
+    podName: null,
+    organisationName: null,
+  };
+}
+
 export async function getPullRequest(
   actorId: string,
   submissionId: string,
+  programId?: string,
 ): Promise<MentorSuccess<PullRequestDetail> | MentorError> {
   const actor = await requireMentorActor(actorId);
   if (!actor.ok) {
     return actor;
   }
 
-  const assignment = await loadActiveAssignment(actor.data.mentorId, submissionId);
-  if (!assignment) {
+  const target = await reviewTarget(actor.data.mentorId, submissionId, programId);
+  if (!target) {
     return mentorForbidden();
   }
 
   const submission = await db.pRSubmission.findUnique({
-    where: { id: assignment.prSubmission.id },
+    where: { id: target.submissionId },
     select: {
       id: true,
       repository: true,
@@ -156,8 +185,10 @@ export async function getPullRequest(
       submittedAt: submission.submittedAt,
       status: submission.status,
       reviewState: submission.reviewState,
-      canStart: submission.status === "ASSIGNED",
-      canReview: canReviewStatus(submission.status),
+      canStart: target.podName ? submission.status === "PENDING" || submission.status === "ASSIGNED" : submission.status === "ASSIGNED",
+      canReview: target.podName ? submission.status === "PENDING" || canReviewStatus(submission.status) : canReviewStatus(submission.status),
+      podName: target.podName,
+      organisationName: target.organisationName,
       reviewsTruncated,
       reviews: visibleReviews.map((review) => ({
         id: review.id,
@@ -247,21 +278,22 @@ export async function listReviewHistory(
 export async function startReview(
   actorId: string,
   submissionId: string,
+  programId?: string,
 ): Promise<MentorSuccess<{ submissionId: string }> | MentorError> {
   const actor = await requireMentorActor(actorId);
   if (!actor.ok) {
     return actor;
   }
 
-  const assignment = await loadActiveAssignment(actor.data.mentorId, submissionId);
-  if (!assignment) {
+  const target = await reviewTarget(actor.data.mentorId, submissionId, programId);
+  if (!target) {
     return mentorForbidden();
   }
 
   try {
     const outcome = await db.$transaction(async (tx) => {
       const current = await tx.pRSubmission.findUnique({
-        where: { id: assignment.prSubmission.id },
+        where: { id: target.submissionId },
         select: { status: true },
       });
 
@@ -273,12 +305,13 @@ export async function startReview(
         return { kind: "ready" as const };
       }
 
-      if (current.status !== "ASSIGNED") {
+      const canStart = target.podName ? current.status === "PENDING" || current.status === "ASSIGNED" : current.status === "ASSIGNED";
+      if (!canStart) {
         return { kind: "blocked" as const };
       }
 
       await tx.pRSubmission.update({
-        where: { id: assignment.prSubmission.id },
+        where: { id: target.submissionId },
         data: { status: "IN_REVIEW" },
       });
       await tx.auditLog.create({
@@ -286,7 +319,7 @@ export async function startReview(
           actorId: actor.data.userId,
           action: "REVIEW_STARTED",
           targetType: "PR_SUBMISSION",
-          targetId: assignment.prSubmission.id,
+          targetId: target.submissionId,
           detail: "status=IN_REVIEW",
         },
       });
@@ -297,7 +330,7 @@ export async function startReview(
       return mentorInvalid("Only an assigned submission can be marked in review.");
     }
 
-    return { ok: true, data: { submissionId: assignment.prSubmission.id } };
+    return { ok: true, data: { submissionId: target.submissionId } };
   } catch {
     logError("mentor.start_review_failed", { actorId: actor.data.userId });
     return mentorInvalid("The review could not be started. Try again.");
@@ -308,6 +341,7 @@ export async function postReview(
   actorId: string,
   submissionId: string,
   input: unknown,
+  programId?: string,
 ): Promise<MentorSuccess<{ submissionId: string }> | MentorError> {
   const actor = await requireMentorActor(actorId);
   if (!actor.ok) {
@@ -319,8 +353,8 @@ export async function postReview(
     return parsed;
   }
 
-  const assignment = await loadActiveAssignment(actor.data.mentorId, submissionId);
-  if (!assignment) {
+  const target = await reviewTarget(actor.data.mentorId, submissionId, programId);
+  if (!target) {
     return mentorForbidden();
   }
 
@@ -330,24 +364,25 @@ export async function postReview(
   try {
     const outcome = await db.$transaction(async (tx) => {
       const current = await tx.pRSubmission.findUnique({
-        where: { id: assignment.prSubmission.id },
+        where: { id: target.submissionId },
         select: { status: true },
       });
 
-      if (!current || !canReviewStatus(current.status)) {
+      const allowed = target.podName ? current?.status === "PENDING" || (current ? canReviewStatus(current.status) : false) : current ? canReviewStatus(current.status) : false;
+      if (!current || !allowed) {
         return { kind: "blocked" as const };
       }
 
       const review = await tx.pRReview.create({
         data: {
-          prSubmissionId: assignment.prSubmission.id,
+          prSubmissionId: target.submissionId,
           mentorId: actor.data.mentorId,
           decision,
           comment: parsed.data.comment,
         },
       });
       await tx.pRSubmission.update({
-        where: { id: assignment.prSubmission.id },
+        where: { id: target.submissionId },
         data: { status, reviewState: decision },
       });
       await tx.auditLog.create({
@@ -356,14 +391,14 @@ export async function postReview(
           action: "REVIEW_POSTED",
           targetType: "PR_REVIEW",
           targetId: review.id,
-          detail: `decision=${decision} status=${status} submission=${assignment.prSubmission.id}`.slice(0, 500),
+          detail: `decision=${decision} status=${status} submission=${target.submissionId}`.slice(0, 500),
         },
       });
       await tx.notification.create({
         data: {
-          recipientId: assignment.prSubmission.student.userId,
+          recipientId: target.studentUserId,
           type: "REVIEW_POSTED",
-          prSubmissionId: assignment.prSubmission.id,
+          prSubmissionId: target.submissionId,
         },
       });
       return { kind: "ok" as const };
@@ -373,7 +408,7 @@ export async function postReview(
       return mentorInvalid("This submission cannot be reviewed.");
     }
 
-    return { ok: true, data: { submissionId: assignment.prSubmission.id } };
+    return { ok: true, data: { submissionId: target.submissionId } };
   } catch {
     logError("mentor.post_review_failed", { actorId: actor.data.userId });
     return mentorInvalid("The review could not be saved. Try again.");

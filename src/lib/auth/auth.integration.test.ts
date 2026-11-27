@@ -38,10 +38,8 @@ vi.mock("next/headers", () => ({
 }));
 
 const password = "Sup3r-secret!";
-let universityId = "";
-let batchId = "";
-let universityName = "";
-let batchYear = "";
+let niatProductId = "";
+let generalProductId = "";
 
 function uniqueId() {
   return randomUUID().slice(0, 8);
@@ -53,11 +51,8 @@ function studentPayload(id = uniqueId()) {
     firstName: "Ada",
     lastName: "Lovelace",
     email: `student-${id}@auth-test.example`,
-    niatId: `niat-${id}`,
-    universityId,
-    batchId,
-    githubUsername: `student-${id}`,
-    mobileNumber: "9876543210",
+    associated: "yes",
+    productId: niatProductId,
     password,
     confirmPassword: password,
   };
@@ -93,16 +88,15 @@ beforeEach(async () => {
     firstName: "Catalog",
     lastName: "Owner",
   });
-  universityName = `University ${uniqueId()}`;
-  batchYear = `y${uniqueId()}`;
-  const university = await db.university.create({
-    data: { name: universityName, location: "Hyderabad", createdById: owner.id },
+  const suffix = uniqueId();
+  const general = await db.product.create({
+    data: { name: `General ${suffix}`, category: "GENERAL", createdById: owner.id },
   });
-  const batch = await db.batch.create({
-    data: { year: batchYear, totalStudents: 40, createdById: owner.id, universityId: university.id },
+  const niat = await db.product.create({
+    data: { name: `NIAT ${suffix}`, category: "NIAT", createdById: owner.id },
   });
-  universityId = university.id;
-  batchId = batch.id;
+  generalProductId = general.id;
+  niatProductId = niat.id;
 });
 
 afterEach(async () => {
@@ -113,15 +107,10 @@ afterEach(async () => {
   const userIds = users.map((user) => user.id);
   if (userIds.length > 0) {
     await db.studentProfile.updateMany({
-      where: { universityRef: { createdById: { in: userIds } } },
-      data: { universityId: null },
+      where: { product: { createdById: { in: userIds } } },
+      data: { productId: null },
     });
-    await db.studentProfile.updateMany({
-      where: { batchRef: { createdById: { in: userIds } } },
-      data: { batchId: null },
-    });
-    await db.batch.deleteMany({ where: { createdById: { in: userIds } } });
-    await db.university.deleteMany({ where: { createdById: { in: userIds } } });
+    await db.product.deleteMany({ where: { createdById: { in: userIds } } });
   }
   await db.user.deleteMany({
     where: { email: { endsWith: "@auth-test.example" } },
@@ -147,11 +136,9 @@ describe("registration", () => {
     expect(saved.passwordHash.startsWith("$argon2id$")).toBe(true);
 
     const profile = await db.studentProfile.findUniqueOrThrow({ where: { userId: saved.id } });
-    expect(profile.mobileNumber).toBe("+919876543210");
-    expect(profile.universityName).toBe(universityName);
-    expect(profile.batch).toBe(batchYear);
-    expect(profile.universityId).toBe(universityId);
-    expect(profile.batchId).toBe(batchId);
+    expect(profile.productId).toBe(niatProductId);
+    expect(profile.niatId).toBeNull();
+    await expect(db.gitHubAccount.findUnique({ where: { userId: saved.id } })).resolves.toBeNull();
 
     const cookie = cookieStore.get(SESSION_COOKIE);
     expect(cookie?.options).toMatchObject({
@@ -207,7 +194,7 @@ describe("registration", () => {
     await expect(db.user.count({ where: { email: payload.email } })).resolves.toBe(0);
   });
 
-  it("rejects duplicate email, NIAT ID, employee ID, and GitHub username", async () => {
+  it("rejects duplicate email, employee ID, and GitHub username", async () => {
     const first = studentPayload("dup");
     expect((await register(post("http://localhost/api/auth/register", first))).status).toBe(201);
 
@@ -220,22 +207,6 @@ describe("registration", () => {
     expect(sameEmail.status).toBe(409);
     expect((await sameEmail.json()).fieldErrors.email[0]).toMatch(/email/i);
 
-    const sameNiat = await register(
-      post("http://localhost/api/auth/register", {
-        ...studentPayload("niat"),
-        niatId: first.niatId.toUpperCase(),
-      }),
-    );
-    expect(sameNiat.status).toBe(409);
-
-    const sameGithub = await register(
-      post("http://localhost/api/auth/register", {
-        ...mentorPayload("gh"),
-        githubUsername: first.githubUsername.toUpperCase(),
-      }),
-    );
-    expect(sameGithub.status).toBe(409);
-
     const mentor = mentorPayload("mentor-dup");
     expect((await register(post("http://localhost/api/auth/register", mentor))).status).toBe(201);
     const sameEmployee = await register(
@@ -245,6 +216,24 @@ describe("registration", () => {
       }),
     );
     expect(sameEmployee.status).toBe(409);
+
+    const sameGithub = await register(
+      post("http://localhost/api/auth/register", {
+        ...mentorPayload("gh"),
+        githubUsername: mentor.githubUsername.toUpperCase(),
+      }),
+    );
+    expect(sameGithub.status).toBe(409);
+  });
+
+  it("links a student who answers no to the General product", async () => {
+    const payload = { ...studentPayload("general"), associated: "no", productId: niatProductId };
+    const response = await register(post("http://localhost/api/auth/register", payload));
+    expect(response.status).toBe(201);
+
+    const saved = await db.user.findUniqueOrThrow({ where: { email: payload.email } });
+    const profile = await db.studentProfile.findUniqueOrThrow({ where: { userId: saved.id } });
+    expect(profile.productId).toBe(generalProductId);
   });
 
   it("rejects mismatched passwords", async () => {

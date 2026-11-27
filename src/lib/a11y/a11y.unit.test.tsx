@@ -138,7 +138,6 @@ describe("accessible components", () => {
   it("lists GSoC organisations with an approve action", async () => {
     const container = await render(
       <GsocOrganisationList
-        year={2026}
         page={1}
         total={2}
         pageSize={12}
@@ -183,7 +182,6 @@ describe("accessible components", () => {
         ]}
       />,
     );
-    expect(container.querySelector("h2")?.textContent).toContain("2026");
     expect(container.textContent).toContain("View details");
     expect(container.textContent).toContain("Approve");
     expect(container.textContent).toContain("Disapprove");

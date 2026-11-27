@@ -97,6 +97,85 @@ export async function removeFixtures(domain: string, stackPrefix: string) {
         ],
       },
     });
+    await db.programSessionStudent.deleteMany({
+      where: {
+        OR: [
+          { enrollment: { student: { userId: { in: userIds } } } },
+          { enrollment: { program: { createdById: { in: userIds } } } },
+          { session: { createdById: { in: userIds } } },
+        ],
+      },
+    });
+    await db.programSessionMentor.deleteMany({
+      where: {
+        OR: [
+          { mentor: { userId: { in: userIds } } },
+          { session: { createdById: { in: userIds } } },
+          { session: { program: { createdById: { in: userIds } } } },
+        ],
+      },
+    });
+    await db.programSession.deleteMany({
+      where: {
+        OR: [{ createdById: { in: userIds } }, { program: { createdById: { in: userIds } } }],
+      },
+    });
+    await db.programPodStudent.deleteMany({
+      where: {
+        OR: [
+          { enrollment: { student: { userId: { in: userIds } } } },
+          { enrollment: { program: { createdById: { in: userIds } } } },
+          { pod: { createdById: { in: userIds } } },
+        ],
+      },
+    });
+    await db.programPod.deleteMany({
+      where: {
+        OR: [{ createdById: { in: userIds } }, { program: { createdById: { in: userIds } } }, { mentor: { userId: { in: userIds } } }],
+      },
+    });
+    await db.sprintProgressGrant.deleteMany({
+      where: {
+        OR: [
+          { grantedById: { in: userIds } },
+          { enrollment: { student: { userId: { in: userIds } } } },
+          { enrollment: { program: { createdById: { in: userIds } } } },
+        ],
+      },
+    });
+    await db.studentProgramOrganisation.deleteMany({
+      where: {
+        OR: [
+          { organisation: { createdById: { in: userIds } } },
+          { enrollment: { student: { userId: { in: userIds } } } },
+          { enrollment: { program: { createdById: { in: userIds } } } },
+        ],
+      },
+    });
+    await db.programEnrollment.deleteMany({
+      where: {
+        OR: [{ student: { userId: { in: userIds } } }, { program: { createdById: { in: userIds } } }],
+      },
+    });
+    await db.mentorProgramOrganisation.deleteMany({
+      where: {
+        OR: [
+          { organisation: { createdById: { in: userIds } } },
+          { enrollment: { mentor: { userId: { in: userIds } } } },
+          { enrollment: { program: { createdById: { in: userIds } } } },
+        ],
+      },
+    });
+    await db.mentorProgramEnrollment.deleteMany({
+      where: {
+        OR: [{ mentor: { userId: { in: userIds } } }, { program: { createdById: { in: userIds } } }],
+      },
+    });
+    await db.programOrganisation.deleteMany({
+      where: {
+        OR: [{ organisation: { createdById: { in: userIds } } }, { program: { createdById: { in: userIds } } }],
+      },
+    });
     await db.organisation.deleteMany({ where: { createdById: { in: userIds } } });
     await db.studentProfile.updateMany({
       where: { universityRef: { createdById: { in: userIds } } },
@@ -117,6 +196,13 @@ export async function removeFixtures(domain: string, stackPrefix: string) {
       },
     });
     await db.university.deleteMany({ where: { createdById: { in: userIds } } });
+    await db.studentProfile.updateMany({
+      where: { product: { createdById: { in: userIds } } },
+      data: { productId: null },
+    });
+    await db.program.deleteMany({ where: { createdById: { in: userIds } } });
+    await db.programProduct.deleteMany({ where: { product: { createdById: { in: userIds } } } });
+    await db.product.deleteMany({ where: { createdById: { in: userIds } } });
     await db.user.updateMany({ where: { id: { in: userIds } }, data: { applicationRoleId: null } });
     await db.applicationRole.deleteMany({ where: { createdById: { in: userIds } } });
     await db.applicationRequestLog.deleteMany({

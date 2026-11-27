@@ -12,7 +12,7 @@ export type ChatFormState = {
 };
 
 const returnPathPattern =
-  /^\/(?:student\/chat|mentor\/chat|mentor\/pull-requests)(?:\/[0-9a-fA-F-]{36})?$/;
+  /^\/(?:student\/chat|mentor\/pull-requests)(?:\/[0-9a-fA-F-]{36})?$/;
 
 function text(formData: FormData, name: string): string {
   const value = formData.get(name);
@@ -32,15 +32,13 @@ export async function sendChatMessageAction(
 
   revalidatePath("/student/chat");
   revalidatePath(`/student/chat/${result.data.submissionId}`);
-  revalidatePath("/mentor/chat");
-  revalidatePath(`/mentor/chat/${result.data.submissionId}`);
   revalidatePath(`/mentor/pull-requests/${result.data.submissionId}`);
 
   const requested = formData.get("returnTo");
   const path = typeof requested === "string" && returnPathPattern.test(requested)
     ? requested
     : user.role === "MENTOR"
-      ? `/mentor/chat/${result.data.submissionId}`
+      ? `/mentor/pull-requests/${result.data.submissionId}`
       : `/student/chat/${result.data.submissionId}`;
   redirect(`${path}?sent=1`);
 }

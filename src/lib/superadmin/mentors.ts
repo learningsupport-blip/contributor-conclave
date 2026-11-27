@@ -25,9 +25,32 @@ const mentorSelect = {
       id: true,
       employeeId: true,
       approvalStatus: true,
+      kind: true,
       organisationAssignments: {
         orderBy: { createdAt: "asc" },
         select: { organisation: { select: { id: true, name: true, approved: true } } },
+      },
+      programEnrollments: {
+        orderBy: { program: { name: "asc" } },
+        select: {
+          organisationsUnlocked: true,
+          organisations: {
+            orderBy: { createdAt: "asc" },
+            select: { organisation: { select: { id: true, name: true } } },
+          },
+          program: {
+            select: {
+              id: true,
+              name: true,
+              mentorOrganisationCount: true,
+              organisations: {
+                where: { organisation: { approved: true } },
+                orderBy: { organisation: { name: "asc" } },
+                select: { organisation: { select: { id: true, name: true } } },
+              },
+            },
+          },
+        },
       },
     },
   },
@@ -44,7 +67,18 @@ function presentMentor(user: {
   mentorProfile: {
     employeeId: string;
     approvalStatus: MentorApprovalStatus;
+    kind: "GSOC" | "EXTERNAL_GSOC" | "EX_GSOC";
     organisationAssignments: { organisation: { id: string; name: string; approved: boolean } }[];
+    programEnrollments: {
+      organisationsUnlocked: boolean;
+      organisations: { organisation: { id: string; name: string } }[];
+      program: {
+        id: string;
+        name: string;
+        mentorOrganisationCount: number;
+        organisations: { organisation: { id: string; name: string } }[];
+      };
+    }[];
   } | null;
 }): ManagedMentor | null {
   if (!user.mentorProfile) {
@@ -59,7 +93,18 @@ function presentMentor(user: {
     employeeId: user.mentorProfile.employeeId,
     githubUsername: user.githubAccount?.username ?? null,
     approvalStatus: user.mentorProfile.approvalStatus,
+    kind: user.mentorProfile.kind,
     organisations: user.mentorProfile.organisationAssignments.map((assignment) => assignment.organisation),
+    programs: user.mentorProfile.programEnrollments.map((enrollment) => ({
+      programId: enrollment.program.id,
+      programName: enrollment.program.name,
+      choosesOrganisations: enrollment.program.mentorOrganisationCount > 0,
+      organisationsUnlocked: enrollment.organisationsUnlocked,
+      organisationCount: enrollment.program.mentorOrganisationCount,
+      selectedIds: enrollment.organisations.map((organisation) => organisation.organisation.id),
+      organisations: enrollment.organisations.map((organisation) => organisation.organisation),
+      options: enrollment.program.organisations.map((link) => link.organisation),
+    })),
     active: user.deactivatedAt === null,
     registeredAt: user.createdAt.toISOString(),
   };
@@ -89,6 +134,22 @@ export async function listMentors(
   };
 }
 
+export async function getManagedMentor(
+  actorId: string,
+  userId: string,
+): Promise<AdminSuccess<ManagedMentor> | AdminError> {
+  const actor = await requireSuperAdminActor(actorId, "mentors");
+  if (!actor.ok) {
+    return actor;
+  }
+  const row = await findMentor(userId);
+  const mentor = row && row.role === "MENTOR" ? presentMentor(row) : null;
+  if (!mentor) {
+    return adminInvalid("Mentor not found.");
+  }
+  return { ok: true, data: mentor };
+}
+
 async function findMentor(userId: string) {
   if (!parseUuid(userId)) {
     return null;
@@ -98,6 +159,26 @@ async function findMentor(userId: string) {
     where: { id: userId },
     select: mentorSelect,
   });
+}
+
+export async function setMentorKind(
+  actorId: string,
+  userId: string,
+  kind: "GSOC" | "EXTERNAL_GSOC" | "EX_GSOC",
+): Promise<AdminSuccess<{ id: string }> | AdminError> {
+  const actor = await requireSuperAdminActor(actorId, "mentors");
+  if (!actor.ok) {
+    return actor;
+  }
+  if (kind !== "GSOC" && kind !== "EXTERNAL_GSOC" && kind !== "EX_GSOC") {
+    return adminInvalid("Choose a mentor kind.");
+  }
+  const mentor = await findMentor(userId);
+  if (!mentor?.mentorProfile || mentor.role !== "MENTOR") {
+    return adminInvalid("Mentor not found.");
+  }
+  await db.mentorProfile.update({ where: { id: mentor.mentorProfile.id }, data: { kind } });
+  return { ok: true, data: { id: mentor.id } };
 }
 
 export async function approveMentor(

@@ -4,6 +4,7 @@ import { github as defaultGitHub } from "@/lib/github/service";
 import type { GitHubResult, ValidatedPullRequest } from "@/lib/github/types";
 import { db } from "@/lib/db";
 import { logError } from "@/lib/log";
+import { submissionOrganisationError } from "@/lib/student/program-organisations";
 import {
   canonicalSubmission,
   pullRequestAuthorMatches,
@@ -94,6 +95,11 @@ export async function submitStudentPullRequest(
   });
   if (existing) {
     return duplicateUrl;
+  }
+
+  const organisationError = await submissionOrganisationError(userId, canonical.repository);
+  if (organisationError) {
+    return fieldError("pullRequestUrl", organisationError);
   }
 
   const validated = await pullRequests.validatePullRequestUrl(input.pullRequestUrl);

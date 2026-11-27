@@ -171,9 +171,9 @@ export async function getStudentDashboard(userId: string): Promise<StudentDashbo
     firstName: profile.user.firstName,
     lastName: profile.user.lastName,
     email: profile.user.email,
-    niatId: profile.niatId,
-    batch: profile.batch,
-    universityName: profile.universityName,
+    niatId: profile.niatId ?? "",
+    batch: profile.batch ?? "",
+    universityName: profile.universityName ?? "",
     githubUsername: profile.user.githubAccount?.username ?? null,
     submissions: profile.submissions.map((submission) => {
       const mentor = submission.assignments[0]?.mentor.user;
@@ -243,9 +243,9 @@ const accountSelect = {
 } as const;
 
 function toAccount(profile: {
-  niatId: string;
-  batch: string;
-  universityName: string;
+  niatId: string | null;
+  batch: string | null;
+  universityName: string | null;
   mobileNumber: string | null;
   user: {
     firstName: string;
@@ -258,9 +258,9 @@ function toAccount(profile: {
     firstName: profile.user.firstName,
     lastName: profile.user.lastName,
     email: profile.user.email,
-    niatId: profile.niatId,
-    batch: profile.batch,
-    universityName: profile.universityName,
+    niatId: profile.niatId ?? "",
+    batch: profile.batch ?? "",
+    universityName: profile.universityName ?? "",
     githubUsername: profile.user.githubAccount?.username ?? null,
     mobileNumber: profile.mobileNumber,
   };

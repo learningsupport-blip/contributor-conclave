@@ -57,7 +57,7 @@ export default async function RootLayout({
           <RouteFocus />
         </Suspense>
         <RequestRecorder user={user} />
-        <Navbar user={user} theme={theme} />
+        <Navbar user={user} theme={theme} items={sidebarItems} />
         <div className="flex min-h-0 flex-1">
           {sidebarItems ? <Sidebar label="Account" items={sidebarItems} /> : null}
           <div id="content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">

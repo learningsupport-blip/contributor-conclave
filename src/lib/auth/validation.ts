@@ -6,7 +6,7 @@ export const nameSchema = z
   .min(1, { error: "Enter a name." })
   .max(80, { error: "Name must be 80 characters or fewer." });
 
-const emailSchema = z
+export const emailSchema = z
   .string()
   .trim()
   .max(254, { error: "Email must be 254 characters or fewer." })
@@ -87,15 +87,35 @@ export const studentRegistrationSchema = z
     firstName: nameSchema,
     lastName: nameSchema,
     email: emailSchema,
-    niatId: identifierSchema("NIAT ID"),
-    universityId: z.uuid({ error: "Choose a university." }),
-    batchId: z.uuid({ error: "Choose a batch." }),
-    githubUsername: githubUsernameSchema,
-    mobileNumber: mobileNumberSchema,
+    associated: z.enum(["yes", "no"], {
+      error: "Choose whether you are associated with an NxtWave product.",
+    }),
+    productId: z.string().trim().optional(),
     password: passwordSchema,
     confirmPassword: z.string(),
   })
-  .refine(matchPasswords, passwordMatch);
+  .refine(matchPasswords, passwordMatch)
+  .superRefine((value, context) => {
+    if (value.associated !== "yes") {
+      return;
+    }
+    if (!z.uuid().safeParse(value.productId).success) {
+      context.addIssue({
+        code: "custom",
+        path: ["productId"],
+        message: "Choose a product.",
+      });
+    }
+  })
+  .transform((value) => ({
+    firstName: value.firstName,
+    lastName: value.lastName,
+    email: value.email,
+    associated: value.associated,
+    productId: value.associated === "yes" ? value.productId : undefined,
+    password: value.password,
+    confirmPassword: value.confirmPassword,
+  }));
 
 export const mentorRegistrationSchema = z
   .object({

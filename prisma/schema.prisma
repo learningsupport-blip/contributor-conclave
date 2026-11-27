@@ -121,6 +121,24 @@ enum MentorApprovalStatus {
   REJECTED
 }
 
+enum MentorKind {
+  GSOC
+  EXTERNAL_GSOC
+  EX_GSOC
+}
+
+enum OrganisationRole {
+  PRIMARY
+  SECONDARY
+}
+
+enum SessionAudience {
+  ORGANISATION
+  INDIVIDUAL
+  GROUP
+  POD
+}
+
 /// Login identity. passwordHash is a one-way hash, never a password.
 model User {
   id           String   @id @default(uuid()) @db.Uuid
@@ -149,6 +167,11 @@ model User {
   mentorOrganisationGrants MentorOrganisation[] @relation("MentorOrganisationAssignedBy")
   universities    University[]
   batches         Batch[]
+  products        Product[]
+  programs        Program[]
+  programSessions ProgramSession[] @relation("ProgramSessionCreatedBy")
+  programPods     ProgramPod[]     @relation("ProgramPodCreatedBy")
+  sprintGrants    SprintProgressGrant[] @relation("SprintGrantGrantedBy")
   applicationRoleId String?          @map("application_role_id") @db.Uuid
   applicationRole   ApplicationRole? @relation(fields: [applicationRoleId], references: [id], onDelete: SetNull)
   applicationRolesCreated ApplicationRole[] @relation("ApplicationRoleCreatedBy")
@@ -177,26 +200,30 @@ model Session {
 model StudentProfile {
   id             String   @id @default(uuid()) @db.Uuid
   userId         String   @unique @map("user_id") @db.Uuid
-  niatId         String   @unique @map("niat_id") @db.Citext
-  batch          String
-  universityName String   @map("university_name")
+  niatId         String?  @unique @map("niat_id") @db.Citext
+  batch          String?
+  universityName String?  @map("university_name")
   mobileNumber   String?  @map("mobile_number")
   universityId   String?  @map("university_id") @db.Uuid
   batchId        String?  @map("batch_id") @db.Uuid
+  productId      String?  @map("product_id") @db.Uuid
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
   user          User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   universityRef University?           @relation(fields: [universityId], references: [id], onDelete: Restrict)
   batchRef      Batch?                @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  product       Product?              @relation(fields: [productId], references: [id], onDelete: Restrict)
   submissions   PRSubmission[]
   assignments   MentorAssignment[]
   techInterests StudentTechInterest[]
   projectWork   StudentProjectWork[]
+  enrollments   ProgramEnrollment[]
 
   @@index([batch])
   @@index([universityId])
   @@index([batchId])
+  @@index([productId])
   @@map("student_profiles")
 }
 
@@ -205,6 +232,7 @@ model MentorProfile {
   userId         String   @unique @map("user_id") @db.Uuid
   employeeId     String               @unique @map("employee_id") @db.Citext
   approvalStatus MentorApprovalStatus @default(PENDING) @map("approval_status")
+  kind           MentorKind           @default(GSOC)
   createdAt      DateTime             @default(now()) @map("created_at")
   updatedAt      DateTime             @updatedAt @map("updated_at")
 
@@ -214,6 +242,9 @@ model MentorProfile {
   techStacks               MentorTechStack[]
   organisationAssignments  MentorOrganisation[]
   raisedPullRequests       MentorRaisedPullRequest[]
+  programSessions          ProgramSessionMentor[]
+  pods                     ProgramPod[]
+  programEnrollments       MentorProgramEnrollment[]
 
   @@index([approvalStatus])
   @@map("mentor_profiles")
@@ -266,6 +297,7 @@ model PRSubmission {
   status       PRSubmissionStatus @default(PENDING)
   reviewState  ReviewState        @default(PENDING) @map("review_state")
   submittedAt  DateTime           @default(now()) @map("submitted_at")
+  mergedAt     DateTime?          @map("merged_at")
   createdAt    DateTime           @default(now()) @map("created_at")
   updatedAt    DateTime           @updatedAt @map("updated_at")
 
@@ -275,6 +307,7 @@ model PRSubmission {
   conversation  Conversation?
   reviews       PRReview[]
   notifications Notification[]
+  sprintAssignment SprintAssignment?
 
   @@unique([id, studentId])
   @@index([studentId, status])
@@ -449,6 +482,10 @@ model Organisation {
   projects  Project[]
   mentorAssignments MentorOrganisation[]
   raisedPullRequests MentorRaisedPullRequest[]
+  programs ProgramOrganisation[]
+  studentPrograms StudentProgramOrganisation[]
+  mentorPrograms MentorProgramOrganisation[]
+  pods ProgramPod[]
 
   @@index([createdById])
   @@index([approved])
@@ -580,6 +617,12 @@ model ApplicationRole {
   @@map("application_roles")
 }
 
+enum ProductCategory {
+  NIAT
+  NON_NIAT
+  GENERAL
+}
+
 /// A university a super admin offers on student registration.
 model University {
   id          String   @id @default(uuid()) @db.Uuid
@@ -592,9 +635,389 @@ model University {
   createdBy User             @relation(fields: [createdById], references: [id], onDelete: Restrict)
   students  StudentProfile[]
   batches   Batch[]
+  products  ProductUniversity[]
 
   @@index([createdById])
   @@map("universities")
+}
+
+/// A product a super admin manages. A NIAT product can link the campuses and batches that exist when it is created.
+model Product {
+  id                           String          @id @default(uuid()) @db.Uuid
+  name                         String          @unique @db.Citext
+  category                     ProductCategory
+  associateAllCampuses         Boolean         @default(false) @map("associate_all_campuses")
+  profileVerificationEnabled   Boolean         @default(false) @map("profile_verification_enabled")
+  createdById                  String          @map("created_by_id") @db.Uuid
+  createdAt                    DateTime        @default(now()) @map("created_at")
+  updatedAt                    DateTime        @updatedAt @map("updated_at")
+
+  createdBy    User                @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  universities ProductUniversity[]
+  batches      ProductBatch[]
+  students     StudentProfile[]
+  programs     ProgramProduct[]
+
+  @@index([createdById])
+  @@index([category])
+  @@map("products")
+}
+
+model ProductUniversity {
+  productId    String @map("product_id") @db.Uuid
+  universityId String @map("university_id") @db.Uuid
+
+  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  university University @relation(fields: [universityId], references: [id], onDelete: Cascade)
+
+  @@id([productId, universityId])
+  @@index([universityId])
+  @@map("product_universities")
+}
+
+model ProductBatch {
+  productId String @map("product_id") @db.Uuid
+  batchId   String @map("batch_id") @db.Uuid
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  batch   Batch   @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  @@id([productId, batchId])
+  @@index([batchId])
+  @@map("product_batches")
+}
+
+/// A program students can register for. The super admin chooses its length and each sprint's dates.
+model Program {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique @db.Citext
+  startsOn    DateTime @map("starts_on") @db.Date
+  endsOn      DateTime @map("ends_on") @db.Date
+  createdById     String   @map("created_by_id") @db.Uuid
+  active          Boolean  @default(true)
+  reselectionOpen Boolean  @default(false) @map("reselection_open")
+  mentorChoosesOrganisations Boolean @default(false) @map("mentor_chooses_organisations")
+  mentorOrganisationCount    Int     @default(0) @map("mentor_organisation_count")
+  studentOrganisationCount   Int     @default(2) @map("student_organisation_count")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  createdBy     User                  @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  products      ProgramProduct[]
+  organisations ProgramOrganisation[]
+  enrollments   ProgramEnrollment[]
+  mentorEnrollments MentorProgramEnrollment[]
+  sessions      ProgramSession[]
+  pods          ProgramPod[]
+  months        ProgramMonth[]
+  milestones    ProgramMilestone[]
+  sprints       ProgramSprint[]
+
+  @@index([createdById])
+  @@map("programs")
+}
+
+model ProgramProduct {
+  programId String @map("program_id") @db.Uuid
+  productId String @map("product_id") @db.Uuid
+
+  program Program @relation(fields: [programId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@id([programId, productId])
+  @@index([productId])
+  @@map("program_products")
+}
+
+/// An organisation approved in Resource Management and linked to a program.
+model ProgramOrganisation {
+  programId      String @map("program_id") @db.Uuid
+  organisationId String @map("organisation_id") @db.Uuid
+
+  program      Program      @relation(fields: [programId], references: [id], onDelete: Cascade)
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+
+  @@id([programId, organisationId])
+  @@index([organisationId])
+  @@map("program_organisations")
+}
+
+/// A student who acknowledged the guidelines and enrolled in a program opened for their product.
+model ProgramEnrollment {
+  id             String   @id @default(uuid()) @db.Uuid
+  studentId      String   @map("student_id") @db.Uuid
+  programId      String   @map("program_id") @db.Uuid
+  acknowledgedAt       DateTime @map("acknowledged_at")
+  reselectionOpen      Boolean  @default(false) @map("reselection_open")
+  organisationsUnlocked Boolean @default(false) @map("organisations_unlocked")
+  organisationChangeRequested Boolean @default(false) @map("organisation_change_requested")
+  createdAt            DateTime @default(now()) @map("created_at")
+
+  student       StudentProfile               @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  program       Program                      @relation(fields: [programId], references: [id], onDelete: Cascade)
+  organisations StudentProgramOrganisation[]
+  progressGrants SprintProgressGrant[]
+  pods          ProgramPodStudent[]
+  sessions      ProgramSessionStudent[]
+  assignments   SprintAssignment[]
+
+  @@unique([studentId, programId])
+  @@index([programId])
+  @@map("program_enrollments")
+}
+
+/// A mentor who joined a program. Organisation choices are stored separately.
+model MentorProgramEnrollment {
+  id                     String   @id @default(uuid()) @db.Uuid
+  mentorId               String   @map("mentor_id") @db.Uuid
+  programId              String   @map("program_id") @db.Uuid
+  organisationsUnlocked  Boolean  @default(false) @map("organisations_unlocked")
+  createdAt              DateTime @default(now()) @map("created_at")
+
+  mentor        MentorProfile                @relation(fields: [mentorId], references: [id], onDelete: Cascade)
+  program       Program                      @relation(fields: [programId], references: [id], onDelete: Cascade)
+  organisations MentorProgramOrganisation[]
+
+  @@unique([mentorId, programId])
+  @@index([programId])
+  @@map("mentor_program_enrollments")
+}
+
+/// The organisations a mentor chose for mentorship in one program. Three are required when the program asks.
+model MentorProgramOrganisation {
+  enrollmentId   String   @map("enrollment_id") @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  enrollment   MentorProgramEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  organisation Organisation            @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+
+  @@id([enrollmentId, organisationId])
+  @@index([organisationId])
+  @@map("mentor_program_organisations")
+}
+
+/// Organisations a student chose for an enrollment. At most two are accepted.
+model StudentProgramOrganisation {
+  enrollmentId   String           @map("enrollment_id") @db.Uuid
+  organisationId String           @map("organisation_id") @db.Uuid
+  role           OrganisationRole
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  enrollment   ProgramEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  organisation Organisation      @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+
+  @@id([enrollmentId, organisationId])
+  @@unique([enrollmentId, role])
+  @@index([organisationId])
+  @@map("student_program_organisations")
+}
+
+/// Lets one student open a sprint even when the previous primary-organisation sprint was short.
+model SprintProgressGrant {
+  id           String   @id @default(uuid()) @db.Uuid
+  enrollmentId String   @map("enrollment_id") @db.Uuid
+  monthId      String   @map("month_id") @db.Uuid
+  grantedById  String   @map("granted_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  enrollment ProgramEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  month      ProgramMonth      @relation(fields: [monthId], references: [id], onDelete: Cascade)
+  grantedBy  User              @relation("SprintGrantGrantedBy", fields: [grantedById], references: [id], onDelete: Restrict)
+
+  @@unique([enrollmentId, monthId])
+  @@index([monthId])
+  @@index([grantedById])
+  @@map("sprint_progress_grants")
+}
+
+/// Students and one GSOC mentor for a sprint organisation.
+model ProgramPod {
+  id             String   @id @default(uuid()) @db.Uuid
+  programId      String   @map("program_id") @db.Uuid
+  monthId        String   @map("month_id") @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  name           String
+  weekNumber     Int      @default(1) @map("week_number")
+  discordUrl     String?  @map("discord_url")
+  mentorId       String   @map("mentor_id") @db.Uuid
+  createdById    String   @map("created_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  program      Program              @relation(fields: [programId], references: [id], onDelete: Cascade)
+  month        ProgramMonth         @relation(fields: [monthId], references: [id], onDelete: Cascade)
+  organisation Organisation         @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  mentor       MentorProfile        @relation(fields: [mentorId], references: [id], onDelete: Restrict)
+  createdBy    User                 @relation("ProgramPodCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  students     ProgramPodStudent[]
+  sessions     ProgramSession[]
+
+  @@unique([monthId, weekNumber, name])
+  @@index([programId])
+  @@index([organisationId])
+  @@index([mentorId])
+  @@index([createdById])
+  @@map("program_pods")
+}
+
+model ProgramPodStudent {
+  podId        String @map("pod_id") @db.Uuid
+  enrollmentId String @map("enrollment_id") @db.Uuid
+
+  pod        ProgramPod        @relation(fields: [podId], references: [id], onDelete: Cascade)
+  enrollment ProgramEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@id([podId, enrollmentId])
+  @@index([enrollmentId])
+  @@map("program_pod_students")
+}
+
+model ProgramMonth {
+  id             String @id @default(uuid()) @db.Uuid
+  programId      String @map("program_id") @db.Uuid
+  monthNumber    Int    @map("month_number")
+  sprintName            String @map("sprint_name")
+  calendarYear          Int    @map("calendar_year")
+  calendarMonth         Int    @map("calendar_month")
+  startDay              Int    @map("start_day")
+  monthlyPullRequests         Int @default(8) @map("monthly_pull_requests")
+  weeklyPullRequests          Int @default(2) @map("weekly_pull_requests")
+  mentorMonthlyPullRequests   Int @default(8) @map("mentor_monthly_pull_requests")
+  mentorWeeklyPullRequests    Int @default(2) @map("mentor_weekly_pull_requests")
+
+  program    Program            @relation(fields: [programId], references: [id], onDelete: Cascade)
+  weeks      ProgramWeek[]
+  sessions   ProgramSession[]
+  pods       ProgramPod[]
+  progressGrants SprintProgressGrant[]
+  assignments SprintAssignment[]
+  milestones ProgramMilestone[] @relation("MonthMilestone")
+  sprints    ProgramSprint[]    @relation("MonthSprint")
+
+  @@unique([programId, monthNumber])
+  @@map("program_months")
+}
+
+/// A live session inside a sprint. Students see it when an assigned mentor covers their organisation.
+model ProgramSession {
+  id          String   @id @default(uuid()) @db.Uuid
+  programId   String   @map("program_id") @db.Uuid
+  monthId     String   @map("month_id") @db.Uuid
+  name         String
+  audience     SessionAudience @default(ORGANISATION)
+  startsAt     DateTime        @map("starts_at")
+  meetingUrl   String          @map("meeting_url")
+  recordingUrl String?         @map("recording_url")
+  podId        String?         @map("pod_id") @db.Uuid
+  createdById  String          @map("created_by_id") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+
+  program   Program                @relation(fields: [programId], references: [id], onDelete: Cascade)
+  month     ProgramMonth           @relation(fields: [monthId], references: [id], onDelete: Cascade)
+  pod       ProgramPod?            @relation(fields: [podId], references: [id], onDelete: Cascade)
+  createdBy User                   @relation("ProgramSessionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  mentors   ProgramSessionMentor[]
+  students  ProgramSessionStudent[]
+
+  @@index([podId])
+
+  @@index([programId])
+  @@index([monthId, startsAt])
+  @@index([createdById])
+  @@map("program_sessions")
+}
+
+model ProgramSessionMentor {
+  sessionId String @map("session_id") @db.Uuid
+  mentorId  String @map("mentor_id") @db.Uuid
+
+  session ProgramSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  mentor  MentorProfile  @relation(fields: [mentorId], references: [id], onDelete: Restrict)
+
+  @@id([sessionId, mentorId])
+  @@index([mentorId])
+  @@map("program_session_mentors")
+}
+
+model ProgramSessionStudent {
+  sessionId    String @map("session_id") @db.Uuid
+  enrollmentId String @map("enrollment_id") @db.Uuid
+
+  session    ProgramSession    @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  enrollment ProgramEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+
+  @@id([sessionId, enrollmentId])
+  @@index([enrollmentId])
+  @@map("program_session_students")
+}
+
+model ProgramWeek {
+  id         String @id @default(uuid()) @db.Uuid
+  monthId    String @map("month_id") @db.Uuid
+  weekNumber Int    @map("week_number")
+
+  month      ProgramMonth       @relation(fields: [monthId], references: [id], onDelete: Cascade)
+  milestones ProgramMilestone[] @relation("WeekMilestone")
+  sprints    ProgramSprint[]    @relation("WeekSprint")
+
+  @@unique([monthId, weekNumber])
+  @@map("program_weeks")
+}
+
+/// A pull request the student counted toward one week of the current sprint.
+model SprintAssignment {
+  id           String   @id @default(uuid()) @db.Uuid
+  enrollmentId String   @map("enrollment_id") @db.Uuid
+  monthId      String   @map("month_id") @db.Uuid
+  weekNumber   Int      @map("week_number")
+  submissionId String   @unique @map("submission_id") @db.Uuid
+  raisedOn     DateTime @map("raised_on") @db.Date
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  enrollment ProgramEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  month      ProgramMonth      @relation(fields: [monthId], references: [id], onDelete: Cascade)
+  submission PRSubmission      @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@index([enrollmentId, monthId, weekNumber])
+  @@map("sprint_assignments")
+}
+
+model ProgramMilestone {
+  id        String  @id @default(uuid()) @db.Uuid
+  programId String  @map("program_id") @db.Uuid
+  monthId   String? @map("month_id") @db.Uuid
+  weekId    String? @map("week_id") @db.Uuid
+  name      String
+  position  Int
+
+  program Program       @relation(fields: [programId], references: [id], onDelete: Cascade)
+  month   ProgramMonth? @relation("MonthMilestone", fields: [monthId], references: [id], onDelete: Cascade)
+  week    ProgramWeek?  @relation("WeekMilestone", fields: [weekId], references: [id], onDelete: Cascade)
+
+  @@index([programId])
+  @@index([monthId])
+  @@index([weekId])
+  @@map("program_milestones")
+}
+
+model ProgramSprint {
+  id        String  @id @default(uuid()) @db.Uuid
+  programId String  @map("program_id") @db.Uuid
+  monthId   String? @map("month_id") @db.Uuid
+  weekId    String? @map("week_id") @db.Uuid
+  name      String
+  position  Int
+
+  program Program       @relation(fields: [programId], references: [id], onDelete: Cascade)
+  month   ProgramMonth? @relation("MonthSprint", fields: [monthId], references: [id], onDelete: Cascade)
+  week    ProgramWeek?  @relation("WeekSprint", fields: [weekId], references: [id], onDelete: Cascade)
+
+  @@index([programId])
+  @@index([monthId])
+  @@index([weekId])
+  @@map("program_sprints")
 }
 
 /// A student batch for one university, identified by its year.
@@ -610,6 +1033,7 @@ model Batch {
   university University?      @relation(fields: [universityId], references: [id], onDelete: Restrict)
   createdBy  User             @relation(fields: [createdById], references: [id], onDelete: Restrict)
   students   StudentProfile[]
+  products   ProductBatch[]
 
   @@unique([universityId, year])
   @@index([createdById])

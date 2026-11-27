@@ -6,77 +6,96 @@ import { registerStudentAction } from "@/app/actions/auth";
 import { Field } from "@/components/auth/field";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { SelectField } from "@/components/ui/select-field";
+import { buttonCorners, focusRing } from "@/components/ui/styles";
 
 export function StudentRegisterForm({
-  universities,
-  batches,
+  products,
 }: {
-  universities: { id: string; name: string; location: string }[];
-  batches: { id: string; year: string; universityId: string | null }[];
+  products: { id: string; name: string }[];
 }) {
   const [state, action, pending] = useActionState(registerStudentAction, undefined);
-  const [universityId, setUniversityId] = useState("");
-  const [batchId, setBatchId] = useState("");
+  const [associated, setAssociated] = useState("");
   const errors = state?.fieldErrors;
-  const batchesForUniversity = batches.filter((batch) => batch.universityId === universityId);
 
   return (
-    <form action={action} className="grid w-full grid-cols-1 gap-4 sm:grid-cols-2">
-      <Field id="firstName" name="firstName" label="First name" autoComplete="given-name" errors={errors?.firstName} />
-      <Field id="lastName" name="lastName" label="Last name" autoComplete="family-name" errors={errors?.lastName} />
-      <Field id="email" name="email" label="Email" type="email" autoComplete="email" errors={errors?.email} />
-      <Field id="niatId" name="niatId" label="NIAT ID" autoComplete="off" errors={errors?.niatId} />
-      <SelectField
-        id="universityId"
-        name="universityId"
-        label="University"
-        required
-        value={universityId}
-        onChange={(next) => {
-          setUniversityId(next);
-          setBatchId("");
-        }}
-        options={[
-          { value: "", label: universities.length > 0 ? "Choose a university" : "No universities yet" },
-          ...universities.map((university) => ({
-            value: university.id,
-            label: `${university.name}, ${university.location}`,
-          })),
-        ]}
-        errors={errors?.universityId}
-      />
-      <SelectField
-        id="batchId"
-        name="batchId"
-        label="Batch"
-        required
-        value={batchId}
-        onChange={setBatchId}
-        options={[
-          {
-            value: "",
-            label: universityId
-              ? batchesForUniversity.length > 0
-                ? "Choose a batch"
-                : "No batches for this university"
-              : "Choose a university first",
-          },
-          ...batchesForUniversity.map((batch) => ({ value: batch.id, label: batch.year })),
-        ]}
-        errors={errors?.batchId}
-      />
-      <Field id="githubUsername" name="githubUsername" label="GitHub username" autoComplete="username" errors={errors?.githubUsername} />
-      <Field id="mobileNumber" name="mobileNumber" label="Mobile number" type="tel" autoComplete="tel" errors={errors?.mobileNumber} />
+    <form action={action} className="flex flex-col gap-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <Field id="firstName" name="firstName" label="First Name" autoComplete="given-name" errors={errors?.firstName} />
+        <Field id="lastName" name="lastName" label="Last Name" autoComplete="family-name" errors={errors?.lastName} />
+      </div>
+      <div className="flex items-end gap-3">
+        <div className="min-w-0 flex-1">
+          <Field id="email" name="email" label="Email" type="email" autoComplete="email" errors={errors?.email} />
+        </div>
+        <button
+          type="button"
+          className={`inline-flex h-11 shrink-0 items-center justify-center border border-ink/40 px-4 text-sm font-medium dark:border-paper/40 ${buttonCorners} ${focusRing}`}
+        >
+          Send OTP
+        </button>
+      </div>
+      <fieldset>
+        <legend className="text-sm font-medium">Are you associated with Nxtwave&apos;s Product</legend>
+        <div className="mt-3 flex flex-wrap gap-6">
+          <label className="inline-flex min-h-11 items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="associated"
+              value="yes"
+              checked={associated === "yes"}
+              onChange={() => setAssociated("yes")}
+              required
+              className={`size-4 ${focusRing}`}
+            />
+            Yes
+          </label>
+          <label className="inline-flex min-h-11 items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="associated"
+              value="no"
+              checked={associated === "no"}
+              onChange={() => setAssociated("no")}
+              className={`size-4 ${focusRing}`}
+            />
+            No
+          </label>
+        </div>
+        {errors?.associated ? (
+          <p role="alert" className="mt-2 text-sm text-amber-800 dark:text-amber-100">
+            {errors.associated[0]}
+          </p>
+        ) : null}
+      </fieldset>
+      {associated === "yes" ? (
+        <SelectField
+          id="productId"
+          name="productId"
+          label="Select your associated Product"
+          required
+          defaultValue=""
+          options={[
+            { value: "", label: products.length > 0 ? "Choose a product" : "No products yet" },
+            ...products.map((product) => ({ value: product.id, label: product.name })),
+          ]}
+          errors={errors?.productId}
+        />
+      ) : null}
       <Field id="password" name="password" label="Password" type="password" autoComplete="new-password" errors={errors?.password} />
-      <Field id="confirmPassword" name="confirmPassword" label="Confirm password" type="password" autoComplete="new-password" errors={errors?.confirmPassword} />
+      <Field
+        id="confirmPassword"
+        name="confirmPassword"
+        label="Confirm Password"
+        type="password"
+        autoComplete="new-password"
+        errors={errors?.confirmPassword}
+      />
       {state?.formError ? (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-400 sm:col-span-2">
+        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
           {state.formError}
         </p>
       ) : null}
-      <div className="sm:col-span-2">
-        <SubmitButton pending={pending}>Create student account</SubmitButton>
-      </div>
+      <SubmitButton pending={pending}>Create Account</SubmitButton>
     </form>
   );
 }

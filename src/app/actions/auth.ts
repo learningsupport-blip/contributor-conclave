@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 
 import { authenticate, registerMentor, registerStudent } from "@/lib/auth/accounts";
-import { homeForRole, landingPath } from "@/lib/auth/authorization";
+import { landingPath } from "@/lib/auth/authorization";
 import { createSession, destroySession, getCurrentUser } from "@/lib/auth/session";
 import { recordObservedRequest } from "@/lib/superadmin/request-log";
 import {
@@ -61,7 +61,7 @@ export async function registerStudentAction(
     operation: "Registered as a student",
     area: "AUTH",
   });
-  redirect(homeForRole(result.user.role));
+  redirect(await landingPath(result.user));
 }
 
 export async function registerMentorAction(

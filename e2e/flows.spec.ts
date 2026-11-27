@@ -12,18 +12,18 @@ test.describe.configure({ mode: "serial" });
 
 test("student registration creates an account and opens the student workspace", async ({ page }) => {
   await page.goto("/register/student");
-  await page.getByLabel("First name").fill("Regina");
-  await page.getByLabel("Last name").fill("Student");
+  await page.getByLabel("First Name").fill("Regina");
+  await page.getByLabel("Last Name").fill("Student");
   await page.getByLabel("Email").fill("registered-student@e2e.test");
-  await page.getByLabel("NIAT ID").fill("E2E-NIAT-REG");
-  await page.getByLabel("University").selectOption("E2E University, Hyderabad");
-  await page.getByLabel("Batch").selectOption("2026");
-  await page.getByLabel("GitHub username").fill("registeredstudent");
-  await page.getByLabel("Mobile number").fill("9876543210");
+  await page.getByRole("radio", { name: "No" }).check();
   await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
-  await page.getByLabel("Confirm password").fill(E2E_PASSWORD);
-  await page.getByRole("button", { name: "Create student account" }).click();
+  await page.getByLabel("Confirm Password").fill(E2E_PASSWORD);
+  await page.getByRole("button", { name: "Create Account" }).click();
 
+  await expect(page).toHaveURL(/\/student\/profile-completion$/);
+  await page.getByLabel("Mobile Number").fill("9876543210");
+  await page.getByLabel("GitHub Username").fill("registeredstudent");
+  await page.getByRole("button", { name: "Complete Profile" }).click();
   await expect(page).toHaveURL(/\/student\/overview$/);
 });
 
@@ -90,7 +90,7 @@ test("student and mentor exchange a conversation", async ({ browser }) => {
   await expect(studentPage.getByText("Student fixture note.")).toBeVisible();
 
   await login(mentorPage, E2E_USERS.mentor.email);
-  await mentorPage.goto(`/mentor/chat/${E2E_IDS.assignedSubmission}`);
+  await mentorPage.goto(`/mentor/pull-requests/${E2E_IDS.assignedSubmission}`);
   await expect(mentorPage.getByText("Student fixture note.")).toBeVisible();
   await mentorPage.getByRole("textbox", { name: "Message" }).fill("Mentor fixture note.");
   await mentorPage.getByRole("button", { name: "Send message" }).click();

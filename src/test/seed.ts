@@ -52,6 +52,20 @@ export async function seedE2E() {
       createdById: E2E_IDS.admin,
     },
   });
+  await db.product.create({
+    data: {
+      name: "E2E General",
+      category: "GENERAL",
+      createdById: E2E_IDS.admin,
+    },
+  });
+  await db.product.create({
+    data: {
+      name: "E2E NIAT",
+      category: "NIAT",
+      createdById: E2E_IDS.admin,
+    },
+  });
   await insertUser({
     id: E2E_IDS.student,
     profileId: E2E_IDS.studentProfile,

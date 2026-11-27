@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useId, useRef, useState } from "react";
 
 import {
@@ -86,6 +87,9 @@ export function StudentTable({ students }: { students: StudentRow[] }) {
             status: <StatusBadge tone={status.tone}>{status.label}</StatusBadge>,
             action: (
               <div className="flex flex-wrap gap-2">
+                <Link href={`/superadmin/students/${student.id}`} className={quietButton}>
+                  Program
+                </Link>
                 {student.active ? null : <ReactivateStudent userId={student.id} personName={student.name} />}
                 <button
                   type="button"

@@ -253,6 +253,8 @@ export async function deleteApplicationUser(
           projects: true,
           universities: true,
           batches: true,
+          products: true,
+          programs: true,
           applicationRolesCreated: true,
           assignmentsMade: true,
           mentorOrganisationGrants: true,

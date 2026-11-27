@@ -207,6 +207,7 @@ function ScorePanel({
 
   async function analyze() {
     setAnalyzing(true);
+    setAnalysis(null);
     setAnalysisError(null);
     try {
       const result = await analyzeRaisedPullRequestAction(submission.id);
@@ -276,7 +277,7 @@ function ScorePanel({
                 AI analysis
               </h3>
               <p className="mt-1 text-sm text-ink/70 dark:text-paper/70">
-                Ask the review service for a Gemini review. A cold start can take up to three minutes. Suggested scores stay editable until you save them.
+                Ask the review service for a Gemini review. Running it again replaces the previous result. A cold start can take up to three minutes. Suggested scores stay editable until you save them.
               </p>
             </div>
             <button type="button" className={solidButton} onClick={analyze} disabled={analyzing} aria-busy={analyzing}>

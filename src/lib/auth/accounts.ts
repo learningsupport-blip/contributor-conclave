@@ -9,13 +9,9 @@ import type {
   StudentRegistration,
 } from "@/lib/auth/validation";
 
-class CatalogChoiceError extends Error {
-  constructor(
-    readonly missingUniversity: boolean,
-    readonly missingBatch: boolean,
-    readonly mismatchedBatch = false,
-  ) {
-    super("catalog_choice");
+class ProductChoiceError extends Error {
+  constructor(readonly chosen: boolean) {
+    super("product_choice");
   }
 }
 
@@ -84,17 +80,10 @@ function duplicateFailure(error: Prisma.PrismaClientKnownRequestError): AuthFail
 }
 
 function registrationError(error: unknown): AuthFailure {
-  if (error instanceof CatalogChoiceError) {
-    return {
-      ok: false,
-      status: 400,
-      fieldErrors: {
-        ...(error.missingUniversity ? { universityId: ["Choose a university."] } : {}),
-        ...(error.missingBatch
-          ? { batchId: [error.mismatchedBatch ? "Choose a batch for this university." : "Choose a batch."] }
-          : {}),
-      },
-    };
+  if (error instanceof ProductChoiceError) {
+    return error.chosen
+      ? { ok: false, status: 400, fieldErrors: { productId: ["Choose a product."] } }
+      : { ok: false, status: 400, formError: "A General product is not available yet." };
   }
 
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -129,38 +118,26 @@ export async function registerStudent(
         select: publicUserSelect,
       });
 
-      const [university, academicBatch] = await Promise.all([
-        tx.university.findUnique({
-          where: { id: input.universityId },
-          select: { id: true, name: true },
-        }),
-        tx.batch.findUnique({
-          where: { id: input.batchId },
-          select: { id: true, year: true, universityId: true },
-        }),
-      ]);
+      const product =
+        input.associated === "yes"
+          ? await tx.product.findFirst({
+              where: { id: input.productId, category: { in: ["NIAT", "NON_NIAT"] } },
+              select: { id: true },
+            })
+          : await tx.product.findFirst({
+              where: { category: "GENERAL" },
+              orderBy: { createdAt: "asc" },
+              select: { id: true },
+            });
 
-      const mismatchedBatch = Boolean(university && academicBatch && academicBatch.universityId !== university.id);
-      if (!university || !academicBatch || mismatchedBatch) {
-        throw new CatalogChoiceError(!university, !academicBatch || mismatchedBatch, mismatchedBatch);
+      if (!product) {
+        throw new ProductChoiceError(input.associated === "yes");
       }
 
       await tx.studentProfile.create({
         data: {
           userId: created.id,
-          niatId: input.niatId,
-          batch: academicBatch.year,
-          universityName: university.name,
-          universityId: university.id,
-          batchId: academicBatch.id,
-          mobileNumber: input.mobileNumber,
-        },
-      });
-
-      await tx.gitHubAccount.create({
-        data: {
-          userId: created.id,
-          username: input.githubUsername,
+          productId: product.id,
         },
       });
 

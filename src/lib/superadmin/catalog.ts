@@ -39,7 +39,7 @@ function duplicate(error: Prisma.PrismaClientKnownRequestError, kind: "universit
 export async function listUniversities(
   actorId: string,
 ): Promise<AdminSuccess<UniversityRecord[]> | AdminError> {
-  const actor = await requireSuperAdminActor(actorId, "universities");
+  const actor = await requireSuperAdminActor(actorId, "campus");
   if (!actor.ok) {
     return actor;
   }
@@ -56,7 +56,7 @@ export async function createUniversity(
   actorId: string,
   input: UniversityInput,
 ): Promise<AdminSuccess<UniversityRecord> | AdminError> {
-  const actor = await requireSuperAdminActor(actorId, "universities");
+  const actor = await requireSuperAdminActor(actorId, "campus");
   if (!actor.ok) {
     return actor;
   }
@@ -84,7 +84,7 @@ export async function updateUniversity(
   universityId: string,
   input: UniversityInput,
 ): Promise<AdminSuccess<UniversityRecord> | AdminError> {
-  const actor = await requireSuperAdminActor(actorId, "universities");
+  const actor = await requireSuperAdminActor(actorId, "campus");
   if (!actor.ok) {
     return actor;
   }
@@ -133,7 +133,7 @@ export async function deleteUniversity(
   actorId: string,
   universityId: string,
 ): Promise<AdminSuccess<{ id: string }> | AdminError> {
-  const actor = await requireSuperAdminActor(actorId, "universities");
+  const actor = await requireSuperAdminActor(actorId, "campus");
   if (!actor.ok) {
     return actor;
   }
@@ -168,7 +168,7 @@ export async function deleteUniversity(
 }
 
 export async function listBatches(actorId: string): Promise<AdminSuccess<BatchRecord[]> | AdminError> {
-  const actor = await requireSuperAdminActor(actorId, "batches");
+  const actor = await requireSuperAdminActor(actorId, "campus");
   if (!actor.ok) {
     return actor;
   }
@@ -200,7 +200,7 @@ export async function createBatch(
   actorId: string,
   input: BatchInput,
 ): Promise<AdminSuccess<BatchRecord> | AdminError> {
-  const actor = await requireSuperAdminActor(actorId, "batches");
+  const actor = await requireSuperAdminActor(actorId, "campus");
   if (!actor.ok) {
     return actor;
   }
@@ -244,7 +244,7 @@ export async function updateBatch(
   batchId: string,
   input: BatchInput,
 ): Promise<AdminSuccess<BatchRecord> | AdminError> {
-  const actor = await requireSuperAdminActor(actorId, "batches");
+  const actor = await requireSuperAdminActor(actorId, "campus");
   if (!actor.ok) {
     return actor;
   }
@@ -311,7 +311,7 @@ export async function deleteBatch(
   actorId: string,
   batchId: string,
 ): Promise<AdminSuccess<{ id: string }> | AdminError> {
-  const actor = await requireSuperAdminActor(actorId, "batches");
+  const actor = await requireSuperAdminActor(actorId, "campus");
   if (!actor.ok) {
     return actor;
   }
@@ -340,6 +340,15 @@ export async function deleteBatch(
   }
 
   return { ok: true, data: { id: existing.id } };
+}
+
+export async function registrationProducts(): Promise<{ id: string; name: string }[]> {
+  return db.product.findMany({
+    where: { category: { in: ["NIAT", "NON_NIAT"] } },
+    orderBy: [{ category: "asc" }, { name: "asc" }],
+    take: 200,
+    select: { id: true, name: true },
+  });
 }
 
 export async function registrationOptions(): Promise<{

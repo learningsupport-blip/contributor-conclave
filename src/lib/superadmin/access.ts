@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { adminInvalid, type AdminError, type AdminSuccess } from "@/lib/admin/access";
-import type { ApplicationScreenId } from "@/lib/superadmin/screens";
+import { grantsScreen, type ApplicationScreenId } from "@/lib/superadmin/screens";
 
 export async function requireSuperAdminActor(
   userId: string,
@@ -24,7 +24,7 @@ export async function requireSuperAdminActor(
     return { ok: false, code: "forbidden", message: "You do not have access to this resource." };
   }
 
-  if (user.role === "SUPERADMIN" || (screen !== undefined && user.applicationRole?.screens.includes(screen))) {
+  if (user.role === "SUPERADMIN" || (screen !== undefined && grantsScreen(user.applicationRole?.screens, screen))) {
     return { ok: true, data: { id: user.id } };
   }
 

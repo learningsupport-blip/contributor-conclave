@@ -1,17 +1,19 @@
 import Link from "next/link";
 
+import { MentorPrograms } from "@/components/mentor/program-enrollment";
 import { MentorSection } from "@/components/mentor/section";
 import { ErrorState } from "@/components/ui/error-state";
 import { focusRing } from "@/components/ui/styles";
 import { requireMentor } from "@/lib/auth/authorization";
 import { overview } from "@/lib/mentor/directory";
+import { listMentorPrograms } from "@/lib/mentor/program-enrollment";
 import { formatTimestamp, reviewLabel, submissionLabel } from "@/lib/student/labels";
 
 export const metadata = { title: "Overview" };
 
 export default async function MentorPage() {
   const mentor = await requireMentor();
-  const result = await overview(mentor.id);
+  const [result, programs] = await Promise.all([overview(mentor.id), listMentorPrograms(mentor.id)]);
 
   if (!result.ok) {
     return (
@@ -30,6 +32,7 @@ export default async function MentorPage() {
 
   return (
     <MentorSection title={`Hello, ${mentor.firstName}`} description="Review the pull requests assigned to you.">
+      {programs.ok ? <MentorPrograms offers={programs.data.offers} /> : null}
       <ul className="grid gap-4 sm:grid-cols-2">
         {cards.map((card) => (
           <li key={card.href}>
@@ -43,31 +46,6 @@ export default async function MentorPage() {
           </li>
         ))}
       </ul>
-      <section className="flex flex-col gap-3" aria-labelledby="organisations-heading">
-        <h2 id="organisations-heading" className="text-lg font-semibold">
-          Assigned organisations
-        </h2>
-        {result.data.organisations.length === 0 ? (
-          <p className="text-ink/75 dark:text-paper/75">No organisation has been assigned to you yet.</p>
-        ) : (
-          <ul className="flex flex-col gap-3">
-            {result.data.organisations.map((organisation) => (
-              <li key={organisation.id}>
-                <Link
-                  href="/mentor/organisations"
-                  className={`block rounded-2xl border border-ink/10 px-4 py-3 dark:border-paper/10 ${focusRing}`}
-                >
-                  <span className="font-medium">{organisation.name}</span>
-                  <span className="mt-1 block text-sm text-ink/70 dark:text-paper/70">
-                    {organisation.program}
-                    {organisation.technologies.length > 0 ? ` · ${organisation.technologies.join(", ")}` : ""}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
       <section className="flex flex-col gap-3" aria-labelledby="pending-heading">
         <h2 id="pending-heading" className="text-lg font-semibold">
           Pending reviews

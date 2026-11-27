@@ -14,7 +14,7 @@ export const applicationRoles: { id: Role; name: string; screens: string }[] = [
   {
     id: "MENTOR",
     name: "Mentor",
-    screens: "Assigned students, assigned pull requests, reviews, and chat",
+    screens: "Assigned students, assigned pull requests, and reviews",
   },
   {
     id: "SUPERADMIN",

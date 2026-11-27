@@ -6,6 +6,8 @@ import { requireScreen } from "@/lib/auth/authorization";
 import type { ApplicationScreenId } from "@/lib/superadmin/screens";
 import { toFieldErrors } from "@/lib/auth/validation";
 import { batchSchema, universitySchema } from "@/lib/superadmin/catalog-validation";
+import { productSchema } from "@/lib/superadmin/product-validation";
+import { createProduct, updateProduct } from "@/lib/superadmin/products";
 import {
   assignApplicationRole,
   createApplicationRole,
@@ -28,13 +30,7 @@ import { organisationSchema } from "@/lib/superadmin/organisation-validation";
 import { approveOrganisation, createOrganisation, disapproveOrganisation } from "@/lib/superadmin/organisations";
 import { projectSchema } from "@/lib/superadmin/project-validation";
 import { createProject } from "@/lib/superadmin/projects";
-import {
-  approveMentor,
-  assignMentorOrganisations,
-  deleteMentor,
-  setMentorActive,
-  unassignMentorOrganisation,
-} from "@/lib/superadmin/mentors";
+import { approveMentor, deleteMentor, setMentorActive } from "@/lib/superadmin/mentors";
 import { recordObservedRequest } from "@/lib/superadmin/request-log";
 import { deleteManagedStudent } from "@/lib/superadmin/students";
 import { analyzeRaisedPullRequest } from "@/lib/superadmin/analyze-raised-pull-request";
@@ -153,6 +149,7 @@ export async function createOrganisationAction(
   }
 
   revalidatePath("/superadmin/resources");
+  revalidatePath("/superadmin/programs");
   return { created: true };
 }
 
@@ -189,6 +186,7 @@ export async function approveGsocOrganisationAction(
   }
 
   revalidatePath("/superadmin/resources");
+  revalidatePath("/superadmin/programs");
   revalidatePath("/student/organisations");
   return { created: true };
 }
@@ -214,6 +212,7 @@ export async function disapproveGsocOrganisationAction(
   }
 
   revalidatePath("/superadmin/resources");
+  revalidatePath("/superadmin/programs");
   revalidatePath("/student/organisations");
   return { created: true };
 }
@@ -256,11 +255,83 @@ export async function createProjectAction(
   return { created: true };
 }
 
+export async function createProductAction(
+  _state: OrganisationFormState | undefined,
+  formData: FormData,
+): Promise<OrganisationFormState> {
+  const actor = await actorFor("products");
+  const startedAt = Date.now();
+  const parsed = productSchema.safeParse({
+    category: text(formData, "category"),
+    name: text(formData, "name"),
+    associateAllCampuses: formData.get("associateAllCampuses") === "true",
+    profileVerificationEnabled: formData.get("profileVerificationEnabled") === "true",
+  });
+
+  if (!parsed.success) {
+    return { fieldErrors: toFieldErrors(parsed.error) };
+  }
+
+  const result = await createProduct(actor.id, parsed.data);
+  await recordObservedRequest({
+    path: "/superadmin/products",
+    method: "POST",
+    startedAt,
+    statusCode: result.ok ? 200 : 400,
+    user: actor,
+    operation: result.ok ? "Created a product" : "Product create failed",
+    area: "OTHER",
+  });
+
+  if (!result.ok) {
+    return { formError: result.message, fieldErrors: result.fieldErrors };
+  }
+
+  revalidatePath("/superadmin/products");
+  return { created: true };
+}
+
+export async function updateProductAction(
+  _state: OrganisationFormState | undefined,
+  formData: FormData,
+): Promise<OrganisationFormState> {
+  const actor = await actorFor("products");
+  const startedAt = Date.now();
+  const parsed = productSchema.safeParse({
+    category: text(formData, "category"),
+    name: text(formData, "name"),
+    associateAllCampuses: formData.get("associateAllCampuses") === "true",
+    profileVerificationEnabled: formData.get("profileVerificationEnabled") === "true",
+  });
+
+  if (!parsed.success) {
+    return { fieldErrors: toFieldErrors(parsed.error) };
+  }
+
+  const result = await updateProduct(actor.id, text(formData, "productId"), parsed.data);
+  await recordObservedRequest({
+    path: "/superadmin/products",
+    method: "POST",
+    startedAt,
+    statusCode: result.ok ? 200 : 400,
+    user: actor,
+    operation: result.ok ? "Updated a product" : "Product update failed",
+    area: "OTHER",
+  });
+
+  if (!result.ok) {
+    return { formError: result.message, fieldErrors: result.fieldErrors };
+  }
+
+  revalidatePath("/superadmin/products");
+  return { saved: true };
+}
+
 export async function createUniversityAction(
   _state: OrganisationFormState | undefined,
   formData: FormData,
 ): Promise<OrganisationFormState> {
-  const actor = await actorFor("universities");
+  const actor = await actorFor("campus");
   const startedAt = Date.now();
   const parsed = universitySchema.safeParse({
     name: text(formData, "name"),
@@ -273,7 +344,7 @@ export async function createUniversityAction(
 
   const result = await createUniversity(actor.id, parsed.data);
   await recordObservedRequest({
-    path: "/superadmin/universities",
+    path: "/superadmin/campus",
     method: "POST",
     startedAt,
     statusCode: result.ok ? 200 : 400,
@@ -286,7 +357,7 @@ export async function createUniversityAction(
     return { formError: result.message, fieldErrors: result.fieldErrors };
   }
 
-  revalidatePath("/superadmin/universities");
+  revalidatePath("/superadmin/campus");
   revalidatePath("/register/student");
   return { created: true };
 }
@@ -300,7 +371,7 @@ export async function updateUniversityAction(
   _state: OrganisationFormState | undefined,
   formData: FormData,
 ): Promise<OrganisationFormState> {
-  const actor = await actorFor("universities");
+  const actor = await actorFor("campus");
   const startedAt = Date.now();
   const parsed = universitySchema.safeParse({
     name: text(formData, "name"),
@@ -313,7 +384,7 @@ export async function updateUniversityAction(
 
   const result = await updateUniversity(actor.id, universityId(formData), parsed.data);
   await recordObservedRequest({
-    path: "/superadmin/universities",
+    path: "/superadmin/campus",
     method: "POST",
     startedAt,
     statusCode: result.ok ? 200 : 400,
@@ -326,9 +397,8 @@ export async function updateUniversityAction(
     return { formError: result.message, fieldErrors: result.fieldErrors };
   }
 
-  revalidatePath("/superadmin/universities");
+  revalidatePath("/superadmin/campus");
   revalidatePath("/register/student");
-  revalidatePath("/superadmin/batches");
   return { saved: true };
 }
 
@@ -336,11 +406,11 @@ export async function deleteUniversityAction(
   _state: OrganisationFormState | undefined,
   formData: FormData,
 ): Promise<OrganisationFormState> {
-  const actor = await actorFor("universities");
+  const actor = await actorFor("campus");
   const startedAt = Date.now();
   const result = await deleteUniversity(actor.id, universityId(formData));
   await recordObservedRequest({
-    path: "/superadmin/universities",
+    path: "/superadmin/campus",
     method: "POST",
     startedAt,
     statusCode: result.ok ? 200 : 400,
@@ -353,9 +423,8 @@ export async function deleteUniversityAction(
     return { formError: result.message };
   }
 
-  revalidatePath("/superadmin/universities");
+  revalidatePath("/superadmin/campus");
   revalidatePath("/register/student");
-  revalidatePath("/superadmin/batches");
   return { saved: true };
 }
 
@@ -363,7 +432,7 @@ export async function createBatchAction(
   _state: OrganisationFormState | undefined,
   formData: FormData,
 ): Promise<OrganisationFormState> {
-  const actor = await actorFor("batches");
+  const actor = await actorFor("campus");
   const startedAt = Date.now();
   const parsed = batchSchema.safeParse({
     universityId: text(formData, "universityId"),
@@ -377,7 +446,7 @@ export async function createBatchAction(
 
   const result = await createBatch(actor.id, parsed.data);
   await recordObservedRequest({
-    path: "/superadmin/batches",
+    path: "/superadmin/campus",
     method: "POST",
     startedAt,
     statusCode: result.ok ? 200 : 400,
@@ -390,7 +459,7 @@ export async function createBatchAction(
     return { formError: result.message, fieldErrors: result.fieldErrors };
   }
 
-  revalidatePath("/superadmin/batches");
+  revalidatePath("/superadmin/campus");
   revalidatePath("/register/student");
   return { created: true };
 }
@@ -404,7 +473,7 @@ export async function updateBatchAction(
   _state: OrganisationFormState | undefined,
   formData: FormData,
 ): Promise<OrganisationFormState> {
-  const actor = await actorFor("batches");
+  const actor = await actorFor("campus");
   const startedAt = Date.now();
   const parsed = batchSchema.safeParse({
     universityId: text(formData, "universityId"),
@@ -418,7 +487,7 @@ export async function updateBatchAction(
 
   const result = await updateBatch(actor.id, batchId(formData), parsed.data);
   await recordObservedRequest({
-    path: "/superadmin/batches",
+    path: "/superadmin/campus",
     method: "POST",
     startedAt,
     statusCode: result.ok ? 200 : 400,
@@ -431,7 +500,7 @@ export async function updateBatchAction(
     return { formError: result.message, fieldErrors: result.fieldErrors };
   }
 
-  revalidatePath("/superadmin/batches");
+  revalidatePath("/superadmin/campus");
   revalidatePath("/register/student");
   return { saved: true };
 }
@@ -440,11 +509,11 @@ export async function deleteBatchAction(
   _state: OrganisationFormState | undefined,
   formData: FormData,
 ): Promise<OrganisationFormState> {
-  const actor = await actorFor("batches");
+  const actor = await actorFor("campus");
   const startedAt = Date.now();
   const result = await deleteBatch(actor.id, batchId(formData));
   await recordObservedRequest({
-    path: "/superadmin/batches",
+    path: "/superadmin/campus",
     method: "POST",
     startedAt,
     statusCode: result.ok ? 200 : 400,
@@ -457,7 +526,7 @@ export async function deleteBatchAction(
     return { formError: result.message };
   }
 
-  revalidatePath("/superadmin/batches");
+  revalidatePath("/superadmin/campus");
   revalidatePath("/register/student");
   return { saved: true };
 }
@@ -757,66 +826,6 @@ export async function deleteMentorAction(
   return {};
 }
 
-function organisationIds(formData: FormData) {
-  return formData.getAll("organisationId").filter((value): value is string => typeof value === "string");
-}
-
-export async function assignMentorOrganisationAction(
-  _state: SuperAdminFormState | undefined,
-  formData: FormData,
-): Promise<SuperAdminFormState> {
-  const actor = await actorFor("mentors");
-  const startedAt = Date.now();
-  const result = await assignMentorOrganisations(actor.id, mentorUserId(formData), organisationIds(formData));
-  await recordObservedRequest({
-    path: "/superadmin/mentors",
-    method: "POST",
-    startedAt,
-    statusCode: result.ok ? 200 : 400,
-    user: actor,
-    operation: result.ok ? "Assigned an organisation to a mentor" : "Mentor organisation assignment failed",
-    area: "MENTOR",
-  });
-
-  if (!result.ok) {
-    return { formError: result.message };
-  }
-
-  revalidatePath("/superadmin/mentors");
-  revalidatePath("/mentor");
-  revalidatePath("/mentor/organisations");
-  revalidatePath("/mentor/raised-prs");
-  return {};
-}
-
-export async function unassignMentorOrganisationAction(
-  _state: SuperAdminFormState | undefined,
-  formData: FormData,
-): Promise<SuperAdminFormState> {
-  const actor = await actorFor("mentors");
-  const startedAt = Date.now();
-  const result = await unassignMentorOrganisation(actor.id, mentorUserId(formData), organisationIds(formData)[0] ?? "");
-  await recordObservedRequest({
-    path: "/superadmin/mentors",
-    method: "POST",
-    startedAt,
-    statusCode: result.ok ? 200 : 400,
-    user: actor,
-    operation: result.ok ? "Removed an organisation from a mentor" : "Mentor organisation removal failed",
-    area: "MENTOR",
-  });
-
-  if (!result.ok) {
-    return { formError: result.message };
-  }
-
-  revalidatePath("/superadmin/mentors");
-  revalidatePath("/mentor");
-  revalidatePath("/mentor/organisations");
-  revalidatePath("/mentor/raised-prs");
-  return {};
-}
-
 export async function refreshRaisedPullRequestAction(
   _state: OrganisationFormState | undefined,
   formData: FormData,
@@ -838,7 +847,7 @@ export async function refreshRaisedPullRequestAction(
     return { formError: result.message };
   }
 
-  revalidatePath("/superadmin/pull-requests/mentors");
+  revalidatePath("/superadmin/pull-requests", "layout");
   revalidatePath("/mentor/raised-prs");
   return { saved: true };
 }
@@ -870,7 +879,7 @@ export async function scoreRaisedPullRequestAction(
     return { formError: result.message };
   }
 
-  revalidatePath("/superadmin/pull-requests/mentors");
+  revalidatePath("/superadmin/pull-requests", "layout");
   revalidatePath("/mentor/raised-prs");
   return { saved: true };
 }

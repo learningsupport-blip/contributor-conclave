@@ -6,7 +6,8 @@ import { ForbiddenError, UnauthorizedError } from "@/lib/auth/errors";
 import { getCurrentUser } from "@/lib/auth/session";
 import type { PublicUser } from "@/lib/auth/types";
 import { db } from "@/lib/db";
-import { firstScreenHref, type ApplicationScreenId } from "@/lib/superadmin/screens";
+import { firstScreenHref, grantsScreen, type ApplicationScreenId } from "@/lib/superadmin/screens";
+import { PROFILE_COMPLETION_PATH, studentProfileGate } from "@/lib/student/profile-completion";
 
 export function homeForRole(role: Role): "/student/overview" | "/mentor" | "/admin" | "/superadmin" {
   switch (role) {
@@ -59,6 +60,13 @@ export function requireSuperAdmin(): Promise<PublicUser> {
 }
 
 export async function landingPath(user: { id: string; role: Role }): Promise<string> {
+  if (user.role === "STUDENT") {
+    const gate = await studentProfileGate(user.id);
+    if (gate.required && !gate.complete) {
+      return PROFILE_COMPLETION_PATH;
+    }
+  }
+
   if (user.role !== "SUPERADMIN") {
     const account = await db.user.findUnique({
       where: { id: user.id },
@@ -80,7 +88,7 @@ export async function requireScreen(screen: ApplicationScreenId): Promise<Public
     redirect("/login");
   }
 
-  if (user.role === "SUPERADMIN" || user.screens?.includes(screen)) {
+  if (user.role === "SUPERADMIN" || grantsScreen(user.screens, screen)) {
     return user;
   }
 

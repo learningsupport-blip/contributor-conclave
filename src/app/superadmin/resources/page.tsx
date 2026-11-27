@@ -1,4 +1,4 @@
-import { GsocOrganisationList } from "@/components/superadmin/gsoc-organisation-list";
+import { GsocOrganisationList, type OrganisationStatusFilter } from "@/components/superadmin/gsoc-organisation-list";
 import { ErrorState } from "@/components/ui/error-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireScreen } from "@/lib/auth/authorization";
@@ -12,11 +12,12 @@ export const metadata = { title: "Resource Management" };
 export default async function ResourceManagementPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; q?: string }>;
+  searchParams: Promise<{ page?: string; q?: string; status?: string }>;
 }) {
   const actor = await requireScreen("resources");
   const params = await searchParams;
   const query = readText(params.q);
+  const status: OrganisationStatusFilter = params.status === "approved" || params.status === "disapproved" ? params.status : "";
   const [organisations, catalog] = await Promise.all([
     listOrganisations(actor.id),
     listGsocOrganisations(),
@@ -24,26 +25,33 @@ export default async function ResourceManagementPage({
   const approvedNames = new Set(
     organisations.ok ? organisations.data.map((organisation) => organisation.name.toLowerCase()) : [],
   );
-  const gsocPage = catalog.ok
-    ? pageOrganisations(catalog.data.organisations, readPage(params.page), query)
-    : null;
+  const listed = catalog.ok
+    ? catalog.data.organisations.filter((organisation) => {
+        const approved = approvedNames.has(organisation.name.toLowerCase());
+        if (status === "approved") {
+          return approved;
+        }
+        if (status === "disapproved") {
+          return !approved;
+        }
+        return true;
+      })
+    : [];
+  const gsocPage = catalog.ok ? pageOrganisations(listed, readPage(params.page), query) : null;
 
   return (
     <main className="flex flex-col gap-6">
-      <PageHeader
-        title="Resource Management"
-        description="Approve any GSoC organisation. Students see it when it shares a tech stack they choose."
-      />
+      <PageHeader title="Resource Management" />
       {!organisations.ok ? (
         <ErrorState title="Approved organisations unavailable" message={organisations.message} />
       ) : null}
       {catalog.ok && gsocPage ? (
         <GsocOrganisationList
-          year={catalog.data.year}
           page={gsocPage.page}
           total={gsocPage.total}
           pageSize={gsocPage.pageSize}
           query={query}
+          status={status}
           organisations={gsocPage.items.map((organisation) => ({
             name: organisation.name,
             description: organisation.description,

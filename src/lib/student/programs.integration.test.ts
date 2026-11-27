@@ -152,14 +152,14 @@ describe("enrolled programs", () => {
     const timeline = await getEnrolledProgram(enrolledId, visible.data.id);
     expect(timeline?.months).toHaveLength(4);
     expect(timeline?.months[0]?.sprintName).toBe("Sprint 1");
-    expect(timeline?.months[0]?.weeks.length).toBeGreaterThan(0);
+    expect(timeline?.months[0]?.weeks).toHaveLength(4);
     expect(timeline?.months[0]?.monthlyPullRequests).toBe(8);
     expect(timeline?.months[0]?.weeklyPullRequests).toBe(2);
     expect(timeline?.months[0]?.submitted).toBe(8);
     expect(timeline?.months[0]?.qualified).toBe(true);
     expect(timeline?.months[0]?.weeks[0]?.submitted).toBe(2);
     expect(timeline?.months[0]?.weeks[1]?.submitted).toBe(0);
-    expect(timeline?.months[0]?.weeks[4]?.submitted).toBe(6);
+    expect(timeline?.months[0]?.weeks[3]?.submitted).toBe(6);
     expect(timeline?.spanLabel.length).toBeGreaterThan(0);
 
     await db.gitHubAccount.create({ data: { userId: enrolledId, username: `student-program-${suffix}` } });

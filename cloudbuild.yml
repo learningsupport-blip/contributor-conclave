@@ -23,7 +23,8 @@ substitutions:
 
 options:
   logging: CLOUD_LOGGING_ONLY
-  machineType: E2_HIGHCPU_8
+  # E2_HIGHCPU_8 is blocked by regional Cloud Build quota. E2_MEDIUM uses the default quota.
+  machineType: E2_MEDIUM
 
 timeout: 2400s
 

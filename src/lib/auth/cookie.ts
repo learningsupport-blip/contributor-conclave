@@ -11,3 +11,7 @@ export function sessionCookieOptions(nodeEnv = process.env.NODE_ENV) {
     maxAge: SESSION_MAX_AGE_SECONDS,
   };
 }
+
+export function clearedSessionCookieOptions(nodeEnv = process.env.NODE_ENV) {
+  return { ...sessionCookieOptions(nodeEnv), maxAge: 0 };
+}

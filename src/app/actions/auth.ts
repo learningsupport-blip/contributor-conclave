@@ -1,10 +1,12 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 
 import { authenticate, registerMentor, registerStudent } from "@/lib/auth/accounts";
 import { landingPath } from "@/lib/auth/authorization";
-import { createSession, destroySession, getCurrentUser } from "@/lib/auth/session";
+import { createSession, revokeCurrentSession } from "@/lib/auth/session";
 import { recordObservedRequest } from "@/lib/superadmin/request-log";
 import {
   loginSchema,
@@ -149,16 +151,18 @@ export async function loginAction(
 
 export async function logoutAction() {
   const startedAt = Date.now();
-  const user = await getCurrentUser();
-  await destroySession();
-  await recordObservedRequest({
-    path: "/login",
-    method: "POST",
-    startedAt,
-    statusCode: 200,
-    user,
-    operation: "Signed out",
-    area: "AUTH",
-  });
+  const user = await revokeCurrentSession();
+  revalidatePath("/", "layout");
+  after(() =>
+    recordObservedRequest({
+      path: "/login",
+      method: "POST",
+      startedAt,
+      statusCode: 200,
+      user,
+      operation: "Signed out",
+      area: "AUTH",
+    }),
+  );
   redirect("/login");
 }

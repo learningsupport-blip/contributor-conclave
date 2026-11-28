@@ -8,8 +8,16 @@ import { getProgramEnrollment } from "@/lib/superadmin/program-enrollment";
 
 export const metadata = { title: "Program Enrollment" };
 
-export default async function ProgramEnrollmentPage({ params }: { params: Promise<{ programId: string }> }) {
+export default async function ProgramEnrollmentPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ programId: string }>;
+  searchParams: Promise<{ group?: string }>;
+}) {
   const { programId } = await params;
+  const { group: requestedGroup } = await searchParams;
+  const group = requestedGroup === "students" || requestedGroup === "mentors" ? requestedGroup : null;
   const actor = await requireScreen("programs");
   const board = await getProgramEnrollment(actor.id, programId);
   if (!board.ok) {
@@ -28,6 +36,7 @@ export default async function ProgramEnrollmentPage({ params }: { params: Promis
       <PageHeader title="Program Enrollment" />
       <ProgramEnrollmentBoard
         programId={programId}
+        group={group}
         studentCount={board.data.students.enrolled.length}
         mentorCount={board.data.mentors.enrolled.length}
         mentorOrganisationCount={board.data.mentorOrganisationCount}

@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import Link from "next/link";
+import { useActionState, useId, useState, type ReactNode } from "react";
 
 import { setMentorOrganisationCountAction, setStudentOrganisationCountAction } from "@/app/actions/programs";
 import {
@@ -13,7 +14,8 @@ import {
 } from "@/app/actions/program-membership";
 import type { OrganisationFormState } from "@/app/actions/superadmin";
 import { SubmitButton } from "@/components/auth/submit-button";
-import { buttonCorners, focusRing } from "@/components/ui/styles";
+import { buttonCorners, controlClass, focusRing } from "@/components/ui/styles";
+import { enrollmentListScrolls, matchingRoster } from "@/lib/superadmin/enrollment-roster";
 
 type EnrollmentPerson = {
   userId: string;
@@ -63,36 +65,81 @@ function MembershipButton({
   );
 }
 
-function PeopleList({
-  programId,
+function PersonColumn<T extends EnrollmentPerson & { primaryName?: string | null; secondaryName?: string | null }>({
+  title,
   people,
   empty,
+  renderPerson,
+}: {
+  title: string;
+  people: T[];
+  empty: string;
+  renderPerson: (person: T) => ReactNode;
+}) {
+  const searchId = useId();
+  const [query, setQuery] = useState("");
+  const shown = matchingRoster(people, query);
+  const scrolls = enrollmentListScrolls(people.length);
+
+  return (
+    <section className="flex min-h-72 min-w-0 flex-col gap-3 border border-ink/15 p-4 dark:border-paper/15">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-base font-medium">{title}</h3>
+        <p className="text-sm text-ink/70 dark:text-paper/70">{people.length}</p>
+      </div>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={searchId} className="text-sm font-medium">
+          Search
+        </label>
+        <input
+          id={searchId}
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Name or email"
+          autoComplete="off"
+          className={controlClass}
+        />
+      </div>
+      {shown.length === 0 ? (
+        <p className="text-sm text-ink/70 dark:text-paper/70">{people.length === 0 ? empty : "No matches."}</p>
+      ) : (
+        <ul className={`flex flex-col gap-3 ${scrolls ? "max-h-[32rem] overflow-y-auto pr-1" : ""}`}>{shown.map((person) => renderPerson(person))}</ul>
+      )}
+    </section>
+  );
+}
+
+function ClosedColumn({ title, message }: { title: string; message: string }) {
+  return (
+    <section className="flex min-h-72 flex-col gap-3 border border-ink/15 p-4 dark:border-paper/15">
+      <h3 className="text-base font-medium">{title}</h3>
+      <p className="text-sm text-ink/70 dark:text-paper/70">{message}</p>
+    </section>
+  );
+}
+
+function MembershipRow({
+  person,
   action,
+  programId,
   label,
   quiet = false,
 }: {
-  programId: string;
-  people: EnrollmentPerson[];
-  empty: string;
+  person: EnrollmentPerson;
   action: (state: OrganisationFormState | undefined, formData: FormData) => Promise<OrganisationFormState>;
+  programId: string;
   label: string;
   quiet?: boolean;
 }) {
-  if (people.length === 0) {
-    return <p className="text-sm text-ink/70 dark:text-paper/70">{empty}</p>;
-  }
   return (
-    <ul className="flex flex-col gap-3">
-      {people.map((person) => (
-        <li key={person.userId} className="flex flex-wrap items-center justify-between gap-3 border border-ink/10 px-3 py-3 dark:border-paper/10">
-          <div>
-            <p className="font-medium">{person.name}</p>
-            <p className="text-sm text-ink/70 dark:text-paper/70">{person.email}</p>
-          </div>
-          <MembershipButton action={action} programId={programId} userId={person.userId} label={label} quiet={quiet} />
-        </li>
-      ))}
-    </ul>
+    <li className="flex flex-wrap items-center justify-between gap-3 border border-ink/10 px-3 py-3 dark:border-paper/10">
+      <div>
+        <p className="font-medium">{person.name}</p>
+        <p className="text-sm text-ink/70 dark:text-paper/70">{person.email}</p>
+      </div>
+      <MembershipButton action={action} programId={programId} userId={person.userId} label={label} quiet={quiet} />
+    </li>
   );
 }
 
@@ -304,6 +351,7 @@ function MentorConfig({ programId, count }: { programId: string; count: number }
 
 export function ProgramEnrollmentBoard({
   programId,
+  group,
   studentCount,
   mentorCount,
   mentorOrganisationCount,
@@ -314,6 +362,7 @@ export function ProgramEnrollmentBoard({
   mentors,
 }: {
   programId: string;
+  group: "students" | "mentors" | null;
   studentCount: number;
   mentorCount: number;
   mentorOrganisationCount: number;
@@ -323,71 +372,101 @@ export function ProgramEnrollmentBoard({
   students: { enrolled: EnrolledStudent[]; available: EnrollmentPerson[] };
   mentors: { enrolled: EnrollmentPerson[]; available: EnrollmentPerson[] };
 }) {
-  return (
-    <div className="flex flex-col gap-6">
+  const studentsSection = (
       <section className="flex flex-col gap-4 border border-ink/20 p-4 dark:border-paper/20">
         <h2 className="text-lg font-medium">
           Students <span className="text-sm font-normal text-ink/70 dark:text-paper/70">{studentCount} enrolled</span>
         </h2>
         <StudentRequirement programId={programId} count={studentOrganisationCount} />
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium">Enrolled</h3>
-          {students.enrolled.length === 0 ? (
-            <p className="text-sm text-ink/70 dark:text-paper/70">No students are enrolled.</p>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <PersonColumn
+            title="Enrolled"
+            people={students.enrolled}
+            empty="No students are enrolled."
+            renderPerson={(student) => <EnrolledStudentRow key={student.userId} programId={programId} student={student} organisations={organisations} />}
+          />
+          {enrollmentClosed ? (
+            <ClosedColumn title="Not enrolled" message={enrollmentClosed} />
           ) : (
-            <ul className="flex flex-col gap-3">
-              {students.enrolled.map((student) => (
-                <EnrolledStudentRow key={student.userId} programId={programId} student={student} organisations={organisations} />
-              ))}
-            </ul>
-          )}
-        </div>
-        {enrollmentClosed ? (
-          <p className="text-sm text-ink/70 dark:text-paper/70">{enrollmentClosed}</p>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <h3 className="text-sm font-medium">Not enrolled</h3>
-            <PeopleList
-              programId={programId}
+            <PersonColumn
+              title="Not enrolled"
               people={students.available}
               empty="No other students can be enrolled."
-              action={enrollStudentOnProgramAction}
-              label="Enroll"
+              renderPerson={(person) => (
+                <MembershipRow key={person.userId} person={person} programId={programId} action={enrollStudentOnProgramAction} label="Enroll" />
+              )}
             />
-          </div>
-        )}
+          )}
+        </div>
       </section>
+  );
+  const mentorsSection = (
       <section className="flex flex-col gap-4 border border-ink/20 p-4 dark:border-paper/20">
         <h2 className="text-lg font-medium">
           Mentors <span className="text-sm font-normal text-ink/70 dark:text-paper/70">{mentorCount} enrolled</span>
         </h2>
         <MentorConfig programId={programId} count={mentorOrganisationCount} />
-        <div className="flex flex-col gap-2">
-          <h3 className="text-sm font-medium">Enrolled</h3>
-          <PeopleList
-            programId={programId}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <PersonColumn
+            title="Enrolled"
             people={mentors.enrolled}
             empty="No mentors are enrolled."
-            action={removeMentorFromProgramAction}
-            label="Remove from program"
-            quiet
+            renderPerson={(person) => (
+              <MembershipRow
+                key={person.userId}
+                person={person}
+                programId={programId}
+                action={removeMentorFromProgramAction}
+                label="Remove from program"
+                quiet
+              />
+            )}
           />
-        </div>
-        {enrollmentClosed ? (
-          <p className="text-sm text-ink/70 dark:text-paper/70">{enrollmentClosed}</p>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <h3 className="text-sm font-medium">Not enrolled</h3>
-            <PeopleList
-              programId={programId}
+          {enrollmentClosed ? (
+            <ClosedColumn title="Not enrolled" message={enrollmentClosed} />
+          ) : (
+            <PersonColumn
+              title="Not enrolled"
               people={mentors.available}
               empty="No other mentors can be enrolled."
-              action={enrollMentorOnProgramAction}
-              label="Enroll"
+              renderPerson={(person) => (
+                <MembershipRow key={person.userId} person={person} programId={programId} action={enrollMentorOnProgramAction} label="Enroll" />
+              )}
             />
-          </div>
-        )}
+          )}
+        </div>
       </section>
-    </div>
+  );
+
+  if (group === "students" || group === "mentors") {
+    return (
+      <div className="flex flex-col gap-4">
+        <Link href={`/superadmin/programs/${programId}/enrollment`} className={`w-fit text-sm underline underline-offset-4 ${focusRing}`}>
+          Program Enrollment
+        </Link>
+        {group === "students" ? studentsSection : mentorsSection}
+      </div>
+    );
+  }
+
+  const cards = [
+    { group: "students", title: "Students", count: studentCount },
+    { group: "mentors", title: "Mentors", count: mentorCount },
+  ] as const;
+
+  return (
+    <ul className="grid max-w-xl grid-cols-2 gap-4">
+      {cards.map((card) => (
+        <li key={card.group}>
+          <Link
+            href={`/superadmin/programs/${programId}/enrollment?group=${card.group}`}
+            className={`flex aspect-square w-full flex-col justify-between border border-ink/15 p-5 hover:border-moss-700 dark:border-paper/15 dark:hover:border-moss-300 ${buttonCorners} ${focusRing}`}
+          >
+            <h2 className="text-2xl font-semibold">{card.title}</h2>
+            <p className="text-sm text-ink/70 dark:text-paper/70">{card.count} enrolled</p>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }

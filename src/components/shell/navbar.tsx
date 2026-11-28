@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { logoutAction } from "@/app/actions/auth";
+import { LogoutSubmit } from "@/components/auth/logout-submit";
 import { NavbarTitle } from "@/components/shell/navbar-title";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import type { NavItem } from "@/components/shell/workspace-items";
@@ -27,12 +28,9 @@ export function Navbar({ user, theme, items }: { user: PublicUser | null; theme:
           <ThemeToggle theme={theme} />
           {user ? (
             <form action={logoutAction}>
-              <button
-                type="submit"
+              <LogoutSubmit
                 className={`inline-flex h-10 shrink-0 items-center justify-center border border-ink/20 px-4 text-sm font-medium whitespace-nowrap dark:border-paper/25 ${buttonCorners} ${focusRing}`}
-              >
-                Log out
-              </button>
+              />
             </form>
           ) : (
             <div className="flex items-center gap-2">

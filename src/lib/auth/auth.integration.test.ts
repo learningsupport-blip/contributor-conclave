@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,13 +13,18 @@ import {
   requireMentor,
   requireStudent,
 } from "@/lib/auth/authorization";
-import { SESSION_COOKIE, sessionCookieOptions } from "@/lib/auth/cookie";
+import { SESSION_COOKIE, clearedSessionCookieOptions, sessionCookieOptions } from "@/lib/auth/cookie";
+import { clearStaleSession } from "@/lib/auth/session";
 import { resetAuthThrottle } from "@/lib/auth/throttle";
 import { ForbiddenError, UnauthorizedError } from "@/lib/auth/errors";
 import { insertUser } from "@/test/fixtures";
 
 const cookieStore = vi.hoisted(() => {
   return new Map<string, { value: string; options?: Record<string, unknown> }>();
+});
+
+const clearedCookies = vi.hoisted(() => {
+  return [] as { name: string; options?: Record<string, unknown> }[];
 });
 
 vi.mock("next/headers", () => ({
@@ -29,6 +34,11 @@ vi.mock("next/headers", () => ({
       return entry ? { name, value: entry.value } : undefined;
     },
     set(name: string, value: string, options?: Record<string, unknown>) {
+      if (options?.maxAge === 0) {
+        cookieStore.delete(name);
+        clearedCookies.push({ name, options });
+        return;
+      }
       cookieStore.set(name, { value, options });
     },
     delete(name: string) {
@@ -81,6 +91,7 @@ function post(url: string, body: unknown) {
 
 beforeEach(async () => {
   cookieStore.clear();
+  clearedCookies.length = 0;
   resetAuthThrottle();
   const owner = await insertUser({
     role: "SUPERADMIN",
@@ -299,10 +310,65 @@ describe("login, logout, and session", () => {
     const loggedOut = await logout();
     expect(loggedOut.status).toBe(200);
     expect(cookieStore.has(SESSION_COOKIE)).toBe(false);
+    expect(clearedCookies.at(-1)?.options).toMatchObject({
+      path: "/",
+      maxAge: 0,
+      httpOnly: true,
+      sameSite: "lax",
+    });
 
-    const after = await currentSession();
-    expect(after.status).toBe(401);
+    const afterLogout = await currentSession();
+    expect(afterLogout.status).toBe(401);
     await expect(db.session.count({ where: { user: { email: payload.email } } })).resolves.toBe(0);
+  });
+
+  it("replaces this browser's previous session on the next login", async () => {
+    const payload = studentPayload();
+    await register(post("http://localhost/api/auth/register", payload));
+    const first = await db.session.findFirstOrThrow({ where: { user: { email: payload.email } } });
+
+    const again = await login(post("http://localhost/api/auth/login", { email: payload.email, password }));
+    expect(again.status).toBe(200);
+
+    const sessions = await db.session.findMany({ where: { user: { email: payload.email } } });
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]?.tokenHash).not.toBe(first.tokenHash);
+  });
+
+  it("leaves another browser's session in place when this one signs out", async () => {
+    const payload = studentPayload();
+    await register(post("http://localhost/api/auth/register", payload));
+    const firstToken = cookieStore.get(SESSION_COOKIE)?.value;
+    expect(firstToken).toBeTruthy();
+    cookieStore.delete(SESSION_COOKIE);
+
+    await login(post("http://localhost/api/auth/login", { email: payload.email, password }));
+    const secondToken = cookieStore.get(SESSION_COOKIE)?.value;
+    expect(secondToken).toBeTruthy();
+    expect(await db.session.count({ where: { user: { email: payload.email } } })).toBe(2);
+
+    cookieStore.set(SESSION_COOKIE, { value: firstToken ?? "" });
+    const loggedOut = await logout();
+    expect(loggedOut.status).toBe(200);
+    expect(cookieStore.has(SESSION_COOKIE)).toBe(false);
+
+    const remaining = await db.session.findMany({ where: { user: { email: payload.email } } });
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0]?.tokenHash).toBe(createHash("sha256").update(secondToken ?? "").digest("hex"));
+  });
+
+  it("drops a cookie whose session row is already gone", async () => {
+    const payload = studentPayload();
+    await register(post("http://localhost/api/auth/register", payload));
+    await db.session.deleteMany({ where: { user: { email: payload.email } } });
+
+    const stale = await currentSession();
+    expect(stale.status).toBe(401);
+    expect(cookieStore.has(SESSION_COOKIE)).toBe(true);
+
+    await expect(clearStaleSession()).resolves.toBeNull();
+    expect(cookieStore.has(SESSION_COOKIE)).toBe(false);
+    expect(clearedCookies.at(-1)?.options).toEqual(clearedSessionCookieOptions());
   });
 
   it("rejects a request with no session", async () => {

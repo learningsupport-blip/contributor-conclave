@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import type { Role } from "@/generated/prisma/client";
 
 import { ForbiddenError, UnauthorizedError } from "@/lib/auth/errors";
-import { getCurrentUser } from "@/lib/auth/session";
+import { getCurrentUser, hasSessionCookie } from "@/lib/auth/session";
 import type { PublicUser } from "@/lib/auth/types";
 import { db } from "@/lib/db";
 import { firstScreenHref, grantsScreen, type ApplicationScreenId } from "@/lib/superadmin/screens";
@@ -81,11 +81,19 @@ export async function landingPath(user: { id: string; role: Role }): Promise<str
   return homeForRole(user.role);
 }
 
+export async function redirectToSignedOut(): Promise<never> {
+  if (await hasSessionCookie()) {
+    redirect("/auth/end");
+  }
+
+  redirect("/login");
+}
+
 export async function requireScreen(screen: ApplicationScreenId): Promise<PublicUser> {
   const user = await getCurrentUser();
 
   if (!user) {
-    redirect("/login");
+    await redirectToSignedOut();
   }
 
   if (user.role === "SUPERADMIN" || grantsScreen(user.screens, screen)) {
@@ -100,7 +108,7 @@ export async function enforcePageRole(role: Role): Promise<PublicUser> {
     return await requireRole(role);
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      redirect("/login");
+      await redirectToSignedOut();
     }
 
     if (error instanceof ForbiddenError) {

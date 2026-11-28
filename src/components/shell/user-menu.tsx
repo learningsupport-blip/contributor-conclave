@@ -1,4 +1,5 @@
 import { logoutAction } from "@/app/actions/auth";
+import { LogoutSubmit } from "@/components/auth/logout-submit";
 import { Disclosure } from "@/components/shell/disclosure";
 import { buttonCorners, focusRing } from "@/components/ui/styles";
 import type { PublicUser } from "@/lib/auth/types";
@@ -29,9 +30,7 @@ export function UserMenu({ user }: { user: PublicUser }) {
         <p className="mt-1 text-ink/70 dark:text-paper/70">{user.email}</p>
         <p className="mt-1 text-ink/70 dark:text-paper/70">{roleLabel[user.role]}</p>
         <form action={logoutAction} className="mt-3">
-          <button type="submit" className={`text-sm font-medium underline underline-offset-4 ${buttonCorners} ${focusRing}`}>
-            Log out
-          </button>
+          <LogoutSubmit className={`text-sm font-medium underline underline-offset-4 ${buttonCorners} ${focusRing}`} />
         </form>
       </div>
     </Disclosure>

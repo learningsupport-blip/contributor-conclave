@@ -1,3 +1,5 @@
+import type { Ref } from "react";
+
 import { controlClass } from "@/components/ui/styles";
 
 export function TextField({
@@ -8,9 +10,11 @@ export function TextField({
   autoComplete,
   inputMode,
   required = false,
+  readOnly = false,
   defaultValue,
   value,
   onChange,
+  inputRef,
   describedBy,
   invalid = false,
   errors,
@@ -22,9 +26,11 @@ export function TextField({
   autoComplete?: string;
   inputMode?: "numeric" | "tel" | "email" | "text";
   required?: boolean;
+  readOnly?: boolean;
   defaultValue?: string;
   value?: string;
   onChange?: (value: string) => void;
+  inputRef?: Ref<HTMLInputElement>;
   describedBy?: string;
   invalid?: boolean;
   errors?: string[];
@@ -44,7 +50,9 @@ export function TextField({
         type={type}
         autoComplete={autoComplete}
         inputMode={inputMode}
+        ref={inputRef}
         required={required}
+        readOnly={readOnly}
         {...(value === undefined ? { defaultValue } : { value })}
         onChange={onChange ? (event) => onChange(event.target.value) : undefined}
         aria-invalid={messages.length > 0 || invalid ? true : undefined}

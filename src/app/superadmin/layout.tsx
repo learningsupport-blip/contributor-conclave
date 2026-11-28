@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { WorkspaceShell } from "@/components/shell/workspace-shell";
+import { redirectToSignedOut } from "@/lib/auth/authorization";
 import { getCurrentUser } from "@/lib/auth/session";
 
 export default async function SuperAdminLayout({
@@ -10,7 +11,7 @@ export default async function SuperAdminLayout({
 }) {
   const user = await getCurrentUser();
   if (!user) {
-    redirect("/login");
+    await redirectToSignedOut();
   }
   if (user.role !== "SUPERADMIN" && !(user.screens && user.screens.length > 0)) {
     redirect("/forbidden");

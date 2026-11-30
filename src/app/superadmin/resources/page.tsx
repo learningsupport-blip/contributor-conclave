@@ -3,7 +3,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireScreen } from "@/lib/auth/authorization";
 import { readPage, readText } from "@/lib/admin/query";
-import { pageOrganisations } from "@/lib/superadmin/gsoc-catalog";
+import { listedOrganisations, pageOrganisations } from "@/lib/superadmin/gsoc-catalog";
 import { listGsocOrganisations } from "@/lib/superadmin/gsoc-source";
 import { listOrganisations } from "@/lib/superadmin/organisations";
 
@@ -25,19 +25,8 @@ export default async function ResourceManagementPage({
   const approvedNames = new Set(
     organisations.ok ? organisations.data.map((organisation) => organisation.name.toLowerCase()) : [],
   );
-  const listed = catalog.ok
-    ? catalog.data.organisations.filter((organisation) => {
-        const approved = approvedNames.has(organisation.name.toLowerCase());
-        if (status === "approved") {
-          return approved;
-        }
-        if (status === "disapproved") {
-          return !approved;
-        }
-        return true;
-      })
-    : [];
-  const gsocPage = catalog.ok ? pageOrganisations(listed, readPage(params.page), query) : null;
+  const listed = catalog.ok ? listedOrganisations(catalog.data.organisations, { query, status, approvedNames }) : [];
+  const gsocPage = catalog.ok ? pageOrganisations(listed, readPage(params.page), "") : null;
 
   return (
     <main className="flex flex-col gap-6">

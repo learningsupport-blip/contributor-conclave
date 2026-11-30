@@ -58,41 +58,62 @@ export function UniversityList({ universities }: { universities: UniversityRecor
 
   return (
     <>
-      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {universities.map((university) => (
-          <li key={university.id} className="flex min-w-0 items-center gap-3 border border-ink/10 p-3 dark:border-paper/10">
-            <span className="flex size-12 shrink-0 items-center justify-center border border-moss-700/40 bg-moss-100 text-moss-700 dark:border-moss-300/30 dark:bg-moss-900/70 dark:text-moss-300">
-              <UniversityMark />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-medium">{university.name}</p>
-              <p className="mt-1 truncate text-sm text-ink/70 dark:text-paper/70">{university.location}</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className={cardButton}
-                  onClick={() => {
-                    setSelected(university);
-                    editRef.current?.showModal();
-                  }}
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  className={cardButton}
-                  onClick={() => {
-                    setSelected(university);
-                    deleteRef.current?.showModal();
-                  }}
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <div className="overflow-x-auto border border-ink/10 dark:border-paper/10">
+        <table className="w-full min-w-[36rem] border-collapse text-left">
+          <thead>
+            <tr className="border-b border-ink/10 text-sm text-ink/70 dark:border-paper/10 dark:text-paper/70">
+              <th scope="col" className="px-4 py-3 font-medium">
+                University
+              </th>
+              <th scope="col" className="px-4 py-3 font-medium">
+                Location
+              </th>
+              <th scope="col" className="px-4 py-3 font-medium">
+                Actions
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {universities.map((university) => (
+              <tr key={university.id} className="border-b border-ink/10 last:border-b-0 dark:border-paper/10">
+                <th scope="row" className="px-4 py-3 font-medium">
+                  <span className="flex min-w-0 items-center gap-3">
+                    <span className="flex size-12 shrink-0 items-center justify-center border border-moss-700/40 bg-moss-100 text-moss-700 dark:border-moss-300/30 dark:bg-moss-900/70 dark:text-moss-300">
+                      <UniversityMark />
+                    </span>
+                    <span className="truncate">{university.name}</span>
+                  </span>
+                </th>
+                <td className="px-4 py-3 text-sm text-ink/70 dark:text-paper/70">{university.location}</td>
+                <td className="px-4 py-3">
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className={cardButton}
+                      onClick={() => {
+                        setSelected(university);
+                        editRef.current?.showModal();
+                      }}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className={cardButton}
+                      onClick={() => {
+                        setSelected(university);
+                        deleteRef.current?.showModal();
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <dialog
         ref={editRef}
         aria-labelledby={editTitleId}

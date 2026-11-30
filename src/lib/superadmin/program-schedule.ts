@@ -1,5 +1,29 @@
 export const PROGRAM_MONTH_LIMIT = 12;
 
+/** Pre Month Prep asks for one pull request raised in the calendar month before the program. */
+export const PREP_PULL_REQUESTS = 1;
+
+export type PrepWindow = {
+  startsOn: string;
+  endsOn: string;
+  rangeLabel: string;
+};
+
+/** The full calendar month before the program's start month. A December program uses November. */
+export function prepWindow(startsOn: Date): PrepWindow {
+  const first = new Date(Date.UTC(startsOn.getUTCFullYear(), startsOn.getUTCMonth() - 1, 1));
+  const last = new Date(Date.UTC(startsOn.getUTCFullYear(), startsOn.getUTCMonth(), 0));
+  return {
+    startsOn: formatIsoDate(first),
+    endsOn: formatIsoDate(last),
+    rangeLabel: formatRange(first, last),
+  };
+}
+
+export function prepRaisedInWindow(raisedOn: string, window: PrepWindow): boolean {
+  return raisedOn >= window.startsOn && raisedOn <= window.endsOn;
+}
+
 export type SprintSchedule = {
   sprintName: string;
   calendarYear: number;

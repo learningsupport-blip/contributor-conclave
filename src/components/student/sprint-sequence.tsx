@@ -52,18 +52,33 @@ export function SprintSequence({ program }: { program: EnrolledProgramDetail }) 
 
       <StudentOrganisations program={program} />
 
-      {program.months.length === 0 ? (
-        <p className="text-sm text-ink/70 dark:text-paper/70">No sprints are scheduled yet.</p>
-      ) : (
-        <ol className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {program.months.map((month) => (
+      <ol className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <li>
+          <Link
+            href={`/student/programs/${program.id}/prep`}
+            className={`flex h-full min-h-52 flex-col bg-ink p-5 text-paper ${buttonCorners} ${focusRing}`}
+          >
+            <span className="w-fit bg-moss-100 px-2.5 py-1 text-xs font-medium text-ink">
+              {program.prep.qualified ? "Qualified" : `${program.prep.submitted} of ${program.prep.required}`}
+            </span>
+            <span className="mt-5 flex items-start justify-between gap-3 text-base font-medium">
+              <span>Pre Month Prep</span>
+              <span aria-hidden="true">›</span>
+            </span>
+            <span className="mt-auto pt-8 text-sm text-paper/75">{program.prep.rangeLabel}</span>
+            <span className="mt-3 text-sm text-paper/75">1 pull request to open the next sprint</span>
+          </Link>
+        </li>
+        {program.months.map((month) => (
             <li key={month.id}>
               {month.locked ? (
                 <div className="flex h-full min-h-52 flex-col border border-ink/20 p-5 dark:border-paper/20">
                   <span className="w-fit border border-ink/20 px-2.5 py-1 text-xs font-medium dark:border-paper/25">Locked</span>
                   <span className="mt-5 text-base font-medium">{month.sprintName}</span>
                   <p className="mt-auto pt-8 text-sm leading-6 text-ink/75 dark:text-paper/75">
-                    Qualify the previous sprint with your primary organisation, or ask an administrator to approve this sprint.
+                    {month.monthNumber === 1
+                      ? "Submit one pull request in Pre Month Prep to open this sprint."
+                      : "Qualify the previous sprint with your primary organisation, or ask an administrator to approve this sprint."}
                   </p>
                 </div>
               ) : (
@@ -84,8 +99,7 @@ export function SprintSequence({ program }: { program: EnrolledProgramDetail }) 
               )}
             </li>
           ))}
-        </ol>
-      )}
+      </ol>
     </div>
   );
 }

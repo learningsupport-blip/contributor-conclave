@@ -343,6 +343,26 @@ export function pageOrganisations<T extends { name: string }>(
   };
 }
 
+export function listedOrganisations<T extends { name: string }>(
+  organisations: T[],
+  options: { query: string; status: "" | "approved" | "disapproved"; approvedNames: ReadonlySet<string> },
+): T[] {
+  const needle = options.query.trim().toLowerCase();
+  return organisations.filter((organisation) => {
+    if (needle && !organisation.name.toLowerCase().includes(needle)) {
+      return false;
+    }
+    const approved = options.approvedNames.has(organisation.name.toLowerCase());
+    if (options.status === "approved") {
+      return approved;
+    }
+    if (options.status === "disapproved") {
+      return !approved;
+    }
+    return true;
+  });
+}
+
 export function gsocApprovalInput(item: GsocCatalogItem): (Omit<OrganisationInput, "technologies"> & { technologies: string[] }) | null {
   const candidate = {
     name: item.name,

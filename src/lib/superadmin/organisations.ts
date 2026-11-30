@@ -113,6 +113,102 @@ export async function disapproveOrganisation(
   }
 }
 
+type OrganisationWrite = Omit<OrganisationInput, "technologies"> & { technologies: string[] };
+
+export async function approveOrganisations(
+  actorId: string,
+  inputs: OrganisationWrite[],
+): Promise<AdminSuccess<{ updated: number }> | AdminError> {
+  const actor = await requireSuperAdminActor(actorId, "resources");
+  if (!actor.ok) {
+    return actor;
+  }
+  if (inputs.length === 0) {
+    return { ok: false, code: "invalid", message: "No organisations are listed to approve." };
+  }
+
+  const existing = await db.organisation.findMany({ select: { id: true, name: true } });
+  const byName = new Map(existing.map((organisation) => [organisation.name.toLowerCase(), organisation.id]));
+
+  try {
+    let updated = 0;
+    await db.$transaction(
+      async (tx) => {
+        for (const input of inputs) {
+          const id = byName.get(input.name.toLowerCase());
+          if (id) {
+            await tx.organisation.update({
+              where: { id },
+              data: {
+                approved: true,
+                program: input.program,
+                websiteUrl: input.websiteUrl,
+                repositoryUrl: input.repositoryUrl,
+                technologies: input.technologies,
+              },
+            });
+          } else {
+            const created = await tx.organisation.create({
+              data: {
+                name: input.name,
+                program: input.program,
+                websiteUrl: input.websiteUrl,
+                repositoryUrl: input.repositoryUrl,
+                technologies: input.technologies,
+                approved: true,
+                createdById: actor.data.id,
+              },
+              select: { id: true, name: true },
+            });
+            byName.set(created.name.toLowerCase(), created.id);
+          }
+          updated += 1;
+        }
+      },
+      { timeout: 60_000 },
+    );
+    return { ok: true, data: { updated } };
+  } catch (error) {
+    logError("organisation_approve_failed", { name: error instanceof Error ? error.name : "Error" });
+    return { ok: false, code: "invalid", message: "The organisations could not be approved." };
+  }
+}
+
+export async function disapproveOrganisations(
+  actorId: string,
+  names: string[],
+): Promise<AdminSuccess<{ updated: number }> | AdminError> {
+  const actor = await requireSuperAdminActor(actorId, "resources");
+  if (!actor.ok) {
+    return actor;
+  }
+
+  const wanted = new Set(names.map((name) => name.trim().toLowerCase()).filter((name) => name.length > 0 && name.length <= 120));
+  if (wanted.size === 0) {
+    return { ok: false, code: "invalid", message: "No organisations are listed to disapprove." };
+  }
+
+  const existing = await db.organisation.findMany({
+    where: { approved: true },
+    select: { id: true, name: true },
+  });
+  const ids = existing.filter((organisation) => wanted.has(organisation.name.toLowerCase())).map((organisation) => organisation.id);
+  if (ids.length === 0) {
+    return { ok: false, code: "invalid", message: "None of the listed organisations are approved." };
+  }
+
+  try {
+    const result = await db.organisation.updateMany({
+      where: { id: { in: ids } },
+      data: { approved: false },
+    });
+    return { ok: true, data: { updated: result.count } };
+  } catch (error) {
+    logError("organisation_disapprove_failed", { name: error instanceof Error ? error.name : "Error" });
+    return { ok: false, code: "invalid", message: "The organisations could not be disapproved." };
+  }
+}
+
 export async function createOrganisation(
   actorId: string,
   input: Omit<OrganisationInput, "technologies"> & { technologies: string[] },

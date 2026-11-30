@@ -219,6 +219,7 @@ model StudentProfile {
   techInterests StudentTechInterest[]
   projectWork   StudentProjectWork[]
   enrollments   ProgramEnrollment[]
+  prepSubmissions PrepSubmission[]
 
   @@index([batch])
   @@index([universityId])
@@ -245,6 +246,7 @@ model MentorProfile {
   programSessions          ProgramSessionMentor[]
   pods                     ProgramPod[]
   programEnrollments       MentorProgramEnrollment[]
+  prepSubmissions          PrepSubmission[]
 
   @@index([approvalStatus])
   @@map("mentor_profiles")
@@ -486,6 +488,7 @@ model Organisation {
   studentPrograms StudentProgramOrganisation[]
   mentorPrograms MentorProgramOrganisation[]
   pods ProgramPod[]
+  prepSubmissions PrepSubmission[]
 
   @@index([createdById])
   @@index([approved])
@@ -710,6 +713,7 @@ model Program {
   sessions      ProgramSession[]
   pods          ProgramPod[]
   months        ProgramMonth[]
+  prepSubmissions PrepSubmission[]
   milestones    ProgramMilestone[]
   sprints       ProgramSprint[]
 
@@ -811,6 +815,29 @@ model StudentProgramOrganisation {
   @@unique([enrollmentId, role])
   @@index([organisationId])
   @@map("student_program_organisations")
+}
+
+/// A pull request raised in the month before a program, submitted to qualify Pre Month Prep.
+model PrepSubmission {
+  id             String   @id @default(uuid()) @db.Uuid
+  programId      String   @map("program_id") @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  studentId      String?  @map("student_id") @db.Uuid
+  mentorId       String?  @map("mentor_id") @db.Uuid
+  githubPrUrl    String   @unique @map("github_pr_url")
+  repository     String
+  raisedOn       DateTime @map("raised_on") @db.Date
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  program      Program         @relation(fields: [programId], references: [id], onDelete: Cascade)
+  organisation Organisation    @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  student      StudentProfile? @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  mentor       MentorProfile?  @relation(fields: [mentorId], references: [id], onDelete: Cascade)
+
+  @@index([programId, studentId])
+  @@index([programId, mentorId])
+  @@index([organisationId])
+  @@map("prep_submissions")
 }
 
 /// Lets one student open a sprint even when the previous primary-organisation sprint was short.

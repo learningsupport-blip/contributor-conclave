@@ -4,7 +4,9 @@ import { useActionState, useId, useRef } from "react";
 
 import {
   approveGsocOrganisationAction,
+  approveListedOrganisationsAction,
   disapproveGsocOrganisationAction,
+  disapproveListedOrganisationsAction,
   type OrganisationFormState,
 } from "@/app/actions/superadmin";
 import { Pager } from "@/components/admin/pager";
@@ -168,6 +170,83 @@ function Alert({ message }: { message: string }) {
   );
 }
 
+function BulkDecision({
+  label,
+  pendingLabel,
+  message,
+  query,
+  status,
+  disabled,
+  action,
+  quiet = false,
+}: {
+  label: string;
+  pendingLabel: string;
+  message: string;
+  query: string;
+  status: OrganisationStatusFilter;
+  disabled: boolean;
+  action: (state: OrganisationFormState | undefined, formData: FormData) => Promise<OrganisationFormState>;
+  quiet?: boolean;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [state, formAction, pending] = useActionState(submit, undefined);
+
+  async function submit(previous: OrganisationFormState | undefined, formData: FormData) {
+    const result = await action(previous, formData);
+    if (result.saved && !result.notice) {
+      dialogRef.current?.close();
+    }
+    return result;
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className={
+          quiet
+            ? `inline-flex h-10 items-center justify-center border border-ink/20 px-4 text-sm font-medium disabled:opacity-60 dark:border-paper/25 ${buttonCorners} ${focusRing}`
+            : `inline-flex h-10 items-center justify-center bg-zinc-950 px-4 text-sm font-medium text-white disabled:opacity-60 dark:bg-zinc-50 dark:text-zinc-950 ${buttonCorners} ${focusRing}`
+        }
+        disabled={disabled}
+        onClick={() => dialogRef.current?.showModal()}
+      >
+        {label}
+      </button>
+      <dialog
+        ref={dialogRef}
+        aria-labelledby={titleId}
+        className="fixed top-1/2 left-1/2 z-50 w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 border border-ink/15 bg-paper p-6 text-ink backdrop:bg-ink/60 dark:border-paper/15 dark:bg-ink dark:text-paper"
+      >
+        <h2 id={titleId} className="text-xl font-semibold">
+          {label}
+        </h2>
+        <form action={formAction} className="mt-4 flex flex-col gap-4">
+          <input type="hidden" name="q" value={query} />
+          {status ? <input type="hidden" name="status" value={status} /> : null}
+          <p>{message}</p>
+          {state?.formError ? <Alert message={state.formError} /> : null}
+          {state?.notice ? <p className="text-sm text-moss-800 dark:text-moss-200">{state.notice}</p> : null}
+          <div className="flex flex-wrap gap-3">
+            <SubmitButton pending={pending} pendingLabel={pendingLabel}>
+              {label}
+            </SubmitButton>
+            <button
+              type="button"
+              className={`inline-flex h-11 items-center justify-center border border-ink/20 px-5 text-sm font-medium dark:border-paper/25 ${buttonCorners} ${focusRing}`}
+              onClick={() => dialogRef.current?.close()}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      </dialog>
+    </>
+  );
+}
+
 function OrganisationCard({ organisation }: { organisation: GsocOrganisationRow }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -323,6 +402,27 @@ export function GsocOrganisationList({
           </a>
         </div>
       </form>
+      <div className="flex flex-wrap gap-2">
+        <BulkDecision
+          label="Approve all"
+          pendingLabel="Approving…"
+          message={`Approve all ${total} organisations in this list?`}
+          query={query}
+          status={status}
+          disabled={total === 0}
+          action={approveListedOrganisationsAction}
+        />
+        <BulkDecision
+          label="Disapprove all"
+          pendingLabel="Disapproving…"
+          message={`Disapprove all ${total} organisations in this list?`}
+          query={query}
+          status={status}
+          disabled={total === 0}
+          quiet
+          action={disapproveListedOrganisationsAction}
+        />
+      </div>
       {organisations.length === 0 ? (
         <p className="text-sm text-ink/70 dark:text-paper/70">No organisations matched your search.</p>
       ) : (

@@ -12,6 +12,7 @@ import { mentorEnrollmentGuidelines, type MentorProgramChoice, type MentorProgra
 
 function programAreas(programId: string) {
   return [
+    { href: `/mentor/programs/${programId}/prep`, label: "Pre Month Prep" },
     { href: "/mentor/raised-prs", label: "My Raised PRs" },
     { href: `/mentor/programs/${programId}/pods`, label: "Assigned Pods" },
     { href: `/mentor/programs/${programId}/pull-requests`, label: "Assigned PRs" },

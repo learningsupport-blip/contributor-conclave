@@ -51,10 +51,8 @@ export function qualifySprint(input: {
   };
 }
 
-/** Sprint 1 is open. A later sprint opens when the previous sprint qualified, or a waiver names this sprint. */
+/** A sprint stays locked until the previous step qualified, or a waiver names this sprint. The previous step for the first sprint is Pre Month Prep. */
 export function sprintIsLocked(index: number, previousQualified: boolean, granted: boolean): boolean {
-  if (index === 0) {
-    return false;
-  }
+  void index;
   return !previousQualified && !granted;
 }

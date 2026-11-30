@@ -24,10 +24,10 @@ import {
   updateBatch,
   updateUniversity,
 } from "@/lib/superadmin/catalog";
-import { gsocApprovalInput } from "@/lib/superadmin/gsoc-catalog";
+import { gsocApprovalInput, listedOrganisations } from "@/lib/superadmin/gsoc-catalog";
 import { listGsocOrganisations } from "@/lib/superadmin/gsoc-source";
 import { organisationSchema } from "@/lib/superadmin/organisation-validation";
-import { approveOrganisation, createOrganisation, disapproveOrganisation } from "@/lib/superadmin/organisations";
+import { approveOrganisation, approveOrganisations, createOrganisation, disapproveOrganisation, disapproveOrganisations, listOrganisations } from "@/lib/superadmin/organisations";
 import { projectSchema } from "@/lib/superadmin/project-validation";
 import { createProject } from "@/lib/superadmin/projects";
 import { approveMentor, deleteMentor, setMentorActive } from "@/lib/superadmin/mentors";
@@ -50,6 +50,7 @@ export type OrganisationFormState = {
   fieldErrors?: Record<string, string[]>;
   created?: boolean;
   saved?: boolean;
+  notice?: string;
 };
 
 function actorFor(screen: ApplicationScreenId) {
@@ -215,6 +216,103 @@ export async function disapproveGsocOrganisationAction(
   revalidatePath("/superadmin/programs");
   revalidatePath("/student/organisations");
   return { created: true };
+}
+
+function listedStatus(value: string): "" | "approved" | "disapproved" {
+  if (value === "approved" || value === "disapproved") {
+    return value;
+  }
+  return "";
+}
+
+async function organisationsInList(formData: FormData) {
+  const actor = await actorFor("resources");
+  const catalog = await listGsocOrganisations();
+  if (!catalog.ok) {
+    return { actor, error: catalog.message };
+  }
+  const approved = await listOrganisations(actor.id);
+  if (!approved.ok) {
+    return { actor, error: approved.message };
+  }
+  const listed = listedOrganisations(catalog.data.organisations, {
+    query: text(formData, "q").slice(0, 80),
+    status: listedStatus(text(formData, "status")),
+    approvedNames: new Set(approved.data.map((organisation) => organisation.name.toLowerCase())),
+  });
+  return { actor, listed };
+}
+
+export async function approveListedOrganisationsAction(
+  _state: OrganisationFormState | undefined,
+  formData: FormData,
+): Promise<OrganisationFormState> {
+  const startedAt = Date.now();
+  const selection = await organisationsInList(formData);
+  if ("error" in selection && selection.error) {
+    return { formError: selection.error };
+  }
+  if (!("listed" in selection) || !selection.listed) {
+    return { formError: "The organisation list could not be read." };
+  }
+  const inputs = selection.listed.flatMap((organisation) => {
+    const input = gsocApprovalInput(organisation);
+    return input ? [input] : [];
+  });
+  const skipped = selection.listed.length - inputs.length;
+  const result = await approveOrganisations(selection.actor.id, inputs);
+  await recordObservedRequest({
+    path: "/superadmin/resources",
+    method: "POST",
+    startedAt,
+    statusCode: result.ok ? 200 : 400,
+    user: selection.actor,
+    operation: result.ok ? "Approved listed organisations" : "Organisation approval failed",
+    area: "OTHER",
+  });
+  if (!result.ok) {
+    return { formError: result.message };
+  }
+  revalidatePath("/superadmin/resources");
+  revalidatePath("/superadmin/programs");
+  revalidatePath("/student/organisations");
+  return skipped > 0
+    ? { saved: true, notice: `Approved ${result.data.updated} organisations. ${skipped} could not be approved.` }
+    : { saved: true };
+}
+
+export async function disapproveListedOrganisationsAction(
+  _state: OrganisationFormState | undefined,
+  formData: FormData,
+): Promise<OrganisationFormState> {
+  const startedAt = Date.now();
+  const selection = await organisationsInList(formData);
+  if ("error" in selection && selection.error) {
+    return { formError: selection.error };
+  }
+  if (!("listed" in selection) || !selection.listed) {
+    return { formError: "The organisation list could not be read." };
+  }
+  const result = await disapproveOrganisations(
+    selection.actor.id,
+    selection.listed.map((organisation) => organisation.name),
+  );
+  await recordObservedRequest({
+    path: "/superadmin/resources",
+    method: "POST",
+    startedAt,
+    statusCode: result.ok ? 200 : 400,
+    user: selection.actor,
+    operation: result.ok ? "Disapproved listed organisations" : "Organisation disapproval failed",
+    area: "OTHER",
+  });
+  if (!result.ok) {
+    return { formError: result.message };
+  }
+  revalidatePath("/superadmin/resources");
+  revalidatePath("/superadmin/programs");
+  revalidatePath("/student/organisations");
+  return { saved: true };
 }
 
 export async function createProjectAction(

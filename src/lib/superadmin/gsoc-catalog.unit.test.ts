@@ -5,6 +5,7 @@ import {
   GSOC_REPOSITORY,
   gsocApprovalInput,
   latestGsocDataFile,
+  listedOrganisations,
   pageOrganisations,
   parseGsocYear,
   withParticipationYears,
@@ -107,6 +108,18 @@ describe("GSoC organisation catalog", () => {
     expect(pageOrganisations(organisations, 2, "").items[0]?.name).toBe("Org 13");
     expect(pageOrganisations(organisations, 99, "").page).toBe(3);
     expect(pageOrganisations(organisations, 1, "org 2").total).toBe(11);
+  });
+
+  it("keeps the organisations that match the search and approval filter", () => {
+    const organisations = [{ name: "React Org" }, { name: "Python Org" }, { name: "Site Org" }];
+    const approvedNames = new Set(["react org"]);
+    expect(listedOrganisations(organisations, { query: "org", status: "", approvedNames }).map((organisation) => organisation.name)).toEqual([
+      "React Org",
+      "Python Org",
+      "Site Org",
+    ]);
+    expect(listedOrganisations(organisations, { query: "react", status: "disapproved", approvedNames })).toEqual([]);
+    expect(listedOrganisations(organisations, { query: "", status: "approved", approvedNames })).toEqual([{ name: "React Org" }]);
   });
 
   it("rejects a year file that does not match the requested year", () => {

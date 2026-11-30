@@ -134,6 +134,16 @@ export async function removeFixtures(domain: string, stackPrefix: string) {
         OR: [{ createdById: { in: userIds } }, { program: { createdById: { in: userIds } } }, { mentor: { userId: { in: userIds } } }],
       },
     });
+    await db.prepSubmission.deleteMany({
+      where: {
+        OR: [
+          { program: { createdById: { in: userIds } } },
+          { organisation: { createdById: { in: userIds } } },
+          ...(studentIds.length > 0 ? [{ studentId: { in: studentIds } }] : []),
+          ...(mentorIds.length > 0 ? [{ mentorId: { in: mentorIds } }] : []),
+        ],
+      },
+    });
     await db.sprintProgressGrant.deleteMany({
       where: {
         OR: [

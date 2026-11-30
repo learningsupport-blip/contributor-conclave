@@ -9,7 +9,7 @@ import { OrganisationChoices } from "@/components/superadmin/organisation-choice
 import { ProductChoices } from "@/components/superadmin/product-choices";
 import { TextField } from "@/components/ui/text-field";
 import { buttonCorners, controlClass, focusRing } from "@/components/ui/styles";
-import { parseIsoDate, programDurationLabel } from "@/lib/superadmin/program-schedule";
+import { parseIsoDate, prepWindow, programDurationLabel } from "@/lib/superadmin/program-schedule";
 import type { ProgramMonthRecord, ProgramTimeline as ProgramTimelineData } from "@/lib/superadmin/programs";
 
 function FormError({ message }: { message?: string }) {
@@ -294,6 +294,8 @@ function ProgramDetails({
   const linkedOrganisations = new Set(program.organisationIds);
   const [start, setStart] = useState(program.startsOn);
   const [end, setEnd] = useState(program.endsOn);
+  const prepStart = parseIsoDate(start);
+  const prepLabel = prepStart ? prepWindow(prepStart).rangeLabel : null;
   const [state, formAction, pending] = useActionState(updateProgramAction, undefined);
 
   return (
@@ -342,6 +344,15 @@ function ProgramDetails({
         {program.timelineError ? <FormError message={program.timelineError} /> : null}
         {program.months.length > 0 ? (
           <ol className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {prepLabel ? (
+              <li>
+                <div className="flex min-h-40 flex-col items-center justify-center gap-2 border border-dashed border-ink/40 px-5 py-6 text-center dark:border-paper/40">
+                  <span className="text-lg font-medium">Pre Month Prep</span>
+                  <span className="text-sm text-ink/70 dark:text-paper/70">{prepLabel}</span>
+                  <span className="text-sm text-ink/70 dark:text-paper/70">1 pull request to qualify</span>
+                </div>
+              </li>
+            ) : null}
             {program.months.map((month) => (
               <li key={month.id}>
                 <Link

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { insertUser, removeFixtures } from "@/test/fixtures";
-import { approveOrganisation, createOrganisation, disapproveOrganisation, listOrganisations } from "@/lib/superadmin/organisations";
+import { approveOrganisation, approveOrganisations, createOrganisation, disapproveOrganisation, disapproveOrganisations, listOrganisations } from "@/lib/superadmin/organisations";
 import { getStudentOpportunities, saveStudentInterests } from "@/lib/student/opportunities";
 
 const domain = "@organisation-test.example";
@@ -109,6 +109,43 @@ describe("organisations", () => {
     if (restored.ok && first.ok) {
       expect(restored.data.id).toBe(first.data.id);
       expect(restored.data.approved).toBe(true);
+    }
+  });
+
+  it("approves and disapproves every organisation in a list", async () => {
+    const first = {
+      name: "Organisation Bulk One",
+      program: "GSOC" as const,
+      websiteUrl: "https://bulk-one.example",
+      repositoryUrl: "https://github.com/bulk-one",
+      technologies: ["React"] as ("React")[],
+    };
+    const second = {
+      name: "Organisation Bulk Two",
+      program: "GSOC" as const,
+      websiteUrl: "https://bulk-two.example",
+      repositoryUrl: "https://github.com/bulk-two",
+      technologies: ["Python"] as ("Python")[],
+    };
+
+    const refused = await approveOrganisations(adminId, [first, second]);
+    expect(refused).toMatchObject({ ok: false, code: "forbidden" });
+
+    const approved = await approveOrganisations(superadminId, [first, second]);
+    expect(approved).toMatchObject({ ok: true, data: { updated: 2 } });
+
+    const listed = await listOrganisations(superadminId);
+    expect(listed.ok).toBe(true);
+    if (listed.ok) {
+      expect(listed.data.map((organisation) => organisation.name)).toEqual(expect.arrayContaining([first.name, second.name]));
+    }
+
+    const hidden = await disapproveOrganisations(superadminId, [first.name, second.name]);
+    expect(hidden).toMatchObject({ ok: true, data: { updated: 2 } });
+    const after = await listOrganisations(superadminId);
+    expect(after.ok).toBe(true);
+    if (after.ok) {
+      expect(after.data.some((organisation) => organisation.name === first.name || organisation.name === second.name)).toBe(false);
     }
   });
 });

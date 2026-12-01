@@ -76,7 +76,7 @@ function pull(createdAt: string, author: string, number: number): () => Promise<
 }
 
 describe("pre month prep", () => {
-  it("unlocks the first sprint after one pull request raised in the previous month", async () => {
+  it("keeps the first sprint open and records an optional prep pull request", async () => {
     const suffix = superadminId.slice(0, 8);
     const product = await createProduct(superadminId, {
       category: "NIAT",
@@ -126,7 +126,7 @@ describe("pre month prep", () => {
     expect(before?.prep.startsOn).toBe("2026-11-01");
     expect(before?.prep.endsOn).toBe("2026-11-30");
     expect(before?.prep.required).toBe(1);
-    expect(before?.months[0]?.locked).toBe(true);
+    expect(before?.months[0]?.locked).toBe(false);
 
     const tooLate = await submitPrepPullRequest(
       studentId,

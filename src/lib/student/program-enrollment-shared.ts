@@ -4,6 +4,7 @@ export const enrollmentGuidelines = [
   "The monthly total on your primary organisation is what qualifies you for the next sprint.",
   "After you enroll, you choose one primary organisation and one secondary organisation. Both must be approved for GSOC.",
   "Submit the weekly pull requests for each month to the primary organisation only.",
+  "If you do not follow these guidelines, you will not graduate in the sprint and the system will remove you from the program.",
 ];
 
 export type ProgramOffer = {

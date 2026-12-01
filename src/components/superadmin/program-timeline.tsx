@@ -349,7 +349,7 @@ function ProgramDetails({
                 <div className="flex min-h-40 flex-col items-center justify-center gap-2 border border-dashed border-ink/40 px-5 py-6 text-center dark:border-paper/40">
                   <span className="text-lg font-medium">Pre Month Prep</span>
                   <span className="text-sm text-ink/70 dark:text-paper/70">{prepLabel}</span>
-                  <span className="text-sm text-ink/70 dark:text-paper/70">1 pull request to qualify</span>
+                  <span className="text-sm text-ink/70 dark:text-paper/70">Optional. Completing it brings additional benefits.</span>
                 </div>
               </li>
             ) : null}

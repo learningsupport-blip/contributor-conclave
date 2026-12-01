@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { gsocOrganisationWhere, repositoryMatchesOrganisation } from "@/lib/student/program-organisations";
 import { mergeRate, reselectionIsOpen, type OrganisationRoleName } from "@/lib/student/program-enrollment-shared";
+import { rankLeaderboard, scoreContributions, type LeaderboardRow } from "@/lib/student/leaderboard";
 import { qualifySprint, sprintIsLocked } from "@/lib/student/sprint-qualification";
 import { describeSprints, formatIsoDate, formatRange, PREP_PULL_REQUESTS, prepWindow, type SprintSchedule, type SprintWeek } from "@/lib/superadmin/program-schedule";
 import { sessionStatus, type SessionStatus } from "@/lib/student/session-status";
@@ -100,6 +101,13 @@ export type EnrolledPrep = {
   qualified: boolean;
 };
 
+export type ProgramLeaderboard = {
+  position: number;
+  raised: number;
+  gPoints: number;
+  rows: (LeaderboardRow & { viewer: boolean })[];
+};
+
 export type EnrolledProgramDetail = EnrolledProgram & {
   today: string;
   reselectionOpen: boolean;
@@ -107,6 +115,7 @@ export type EnrolledProgramDetail = EnrolledProgram & {
   organisationChangeRequested: boolean;
   organisations: OrganisationStanding[];
   prep: EnrolledPrep;
+  leaderboard: ProgramLeaderboard;
   months: EnrolledMonth[];
 };
 
@@ -182,6 +191,62 @@ function februaryEndsOn(schedule: SprintSchedule[], endsOn: Date, months: { cale
     return null;
   }
   return described.sprints[index]?.endsOn ?? null;
+}
+
+async function programLeaderboard(programId: string, viewerUserId: string): Promise<ProgramLeaderboard> {
+  const enrollments = await db.programEnrollment.findMany({
+    where: {
+      programId,
+      AND: [
+        { organisations: { some: { role: "PRIMARY", organisation: gsocOrganisationWhere } } },
+        { organisations: { some: { role: "SECONDARY", organisation: gsocOrganisationWhere } } },
+      ],
+    },
+    select: {
+      student: { select: { id: true, user: { select: { id: true, firstName: true, lastName: true } } } },
+      organisations: {
+        where: { organisation: gsocOrganisationWhere },
+        select: { organisation: { select: organisationSelect } },
+      },
+    },
+  });
+  const studentIds = enrollments.map((enrollment) => enrollment.student.id);
+  const [submissions, prep] = await Promise.all([
+    db.pRSubmission.findMany({
+      where: { studentId: { in: studentIds } },
+      select: { studentId: true, githubPrUrl: true, repository: true, mergedAt: true },
+    }),
+    db.prepSubmission.findMany({
+      where: { programId, studentId: { in: studentIds } },
+      select: { studentId: true, githubPrUrl: true, mergedAt: true },
+    }),
+  ]);
+  const rows = rankLeaderboard(
+    enrollments.map((enrollment) => {
+      const score = scoreContributions(
+        enrollment.organisations.map((choice) => choice.organisation),
+        submissions
+          .filter((submission) => submission.studentId === enrollment.student.id)
+          .map((submission) => ({ url: submission.githubPrUrl, repository: submission.repository, mergedAt: submission.mergedAt })),
+        prep
+          .filter((submission) => submission.studentId === enrollment.student.id)
+          .map((submission) => ({ url: submission.githubPrUrl, mergedAt: submission.mergedAt })),
+      );
+      return {
+        userId: enrollment.student.user.id,
+        name: `${enrollment.student.user.firstName} ${enrollment.student.user.lastName}`,
+        raised: score.raised,
+        gPoints: score.gPoints,
+      };
+    }),
+  ).map((row) => ({ ...row, viewer: row.userId === viewerUserId }));
+  const viewer = rows.find((row) => row.viewer);
+  return {
+    position: viewer?.position ?? rows.length + 1,
+    raised: viewer?.raised ?? 0,
+    gPoints: viewer?.gPoints ?? 0,
+    rows,
+  };
 }
 
 async function enrolledProductId(userId: string): Promise<string | null> {
@@ -367,6 +432,7 @@ export async function getEnrolledProgram(userId: string, programId: string): Pro
   const prepWindowForProgram = prepWindow(program.startsOn);
   const prepSubmitted = prepRows.length;
   const prepQualified = prepSubmitted >= PREP_PULL_REQUESTS;
+  const leaderboard = await programLeaderboard(program.id, userId);
   const grants = new Set(enrollment.progressGrants.map((grant) => grant.monthId));
   const qualifications = program.months.map((month, index) => {
     const sprint = described.ok ? described.sprints[index] : undefined;
@@ -387,7 +453,7 @@ export async function getEnrolledProgram(userId: string, programId: string): Pro
     id: program.id,
     name: program.name,
     spanLabel: formatRange(program.startsOn, program.endsOn),
-    gPoints: standings.reduce((total, organisation) => total + organisation.merged, 0),
+    gPoints: leaderboard.gPoints,
     active: true,
     today,
     reselectionOpen: reselectionIsOpen({
@@ -407,11 +473,11 @@ export async function getEnrolledProgram(userId: string, programId: string): Pro
       submitted: prepSubmitted,
       qualified: prepQualified,
     },
+    leaderboard,
     months: program.months.map((month, index) => {
       const sprint = described.ok ? described.sprints[index] : undefined;
       const qualification = qualifications[index] ?? null;
-      const previousQualified = index === 0 ? prepQualified : (qualifications[index - 1]?.qualified ?? false);
-      const locked = sprintIsLocked(index, previousQualified, grants.has(month.id));
+      const locked = sprintIsLocked(index, qualifications[index - 1]?.qualified ?? false, grants.has(month.id));
       const monthAssignments = assignments.filter((assignment) => assignment.monthId === month.id);
       const submitted = (qualification?.submitted ?? 0) + monthAssignments.length;
       return {

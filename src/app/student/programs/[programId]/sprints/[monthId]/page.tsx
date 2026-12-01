@@ -19,9 +19,7 @@ export default async function StudentSprintPage({ params }: { params: Promise<{ 
       <main className="flex flex-col gap-4">
         <h1 className="text-2xl font-semibold">{sprint.sprintName}</h1>
         <p className="max-w-2xl text-sm leading-6 text-ink/75 dark:text-paper/75">
-          {sprint.monthNumber === 1
-            ? "This sprint is locked. Submit one pull request in Pre Month Prep to open it."
-            : "This sprint is locked. Qualify the previous sprint with your primary organisation, or ask an administrator to approve this sprint."}
+          This sprint is locked. Qualify the previous sprint with your primary organisation, or ask an administrator to approve this sprint.
         </p>
       </main>
     );

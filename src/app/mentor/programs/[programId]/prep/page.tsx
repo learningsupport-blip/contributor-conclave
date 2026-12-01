@@ -17,7 +17,7 @@ export default async function MentorPrepPage({ params }: { params: Promise<{ pro
   }
 
   return (
-    <MentorSection title="Pre Month Prep" description={`${board.programName}. Submit one pull request from the month before this program to open the first sprint.`}>
+    <MentorSection title="Pre Month Prep" description={`${board.programName}. This step is optional. Submit a pull request from the month before this program if you have one. Completing Pre Month Prep brings additional benefits.`}>
       <PrepForm board={board} action={submitMentorPrepAction} />
     </MentorSection>
   );

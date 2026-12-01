@@ -1,6 +1,6 @@
 export const PROGRAM_MONTH_LIMIT = 12;
 
-/** Pre Month Prep asks for one pull request raised in the calendar month before the program. */
+/** One submitted pull request marks Pre Month Prep complete. The step stays optional and does not lock a sprint. */
 export const PREP_PULL_REQUESTS = 1;
 
 export type PrepWindow = {

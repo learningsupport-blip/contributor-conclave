@@ -125,7 +125,6 @@ function OrganisationPicker({
                   className={`w-full px-3 py-2 text-left text-sm ${buttonCorners} ${focusRing} ${index === active ? "bg-moss-100 text-ink" : ""}`}
                 >
                   {organisation.name}
-                  <span className={`block ${index === active ? "text-ink/70" : "text-ink/70 dark:text-paper/70"}`}>{organisation.repositoryUrl}</span>
                 </button>
               </li>
             ))

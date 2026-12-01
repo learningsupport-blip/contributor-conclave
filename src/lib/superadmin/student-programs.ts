@@ -43,7 +43,7 @@ export async function getStudentProgramControl(
     return adminInvalid("Student not found.");
   }
 
-  const [enrollments, submissions] = await Promise.all([
+  const [enrollments, submissions, prepSubmissions] = await Promise.all([
     db.programEnrollment.findMany({
       where: { studentId: student.studentProfile.id },
       orderBy: { program: { name: "asc" } },
@@ -73,6 +73,11 @@ export async function getStudentProgramControl(
       take: 100,
       select: { id: true, githubPrUrl: true, repository: true, mergedAt: true },
     }),
+    db.prepSubmission.findMany({
+      where: { studentId: student.studentProfile.id },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, programId: true, githubPrUrl: true, repository: true, mergedAt: true },
+    }),
   ]);
 
   return {
@@ -93,12 +98,22 @@ export async function getStudentProgramControl(
           .map((link) => link.organisation)
           .sort((left, right) => left.name.localeCompare(right.name)),
         months: enrollment.program.months,
-        submissions: submissions.map((submission) => ({
-          id: submission.id,
-          githubPrUrl: submission.githubPrUrl,
-          repository: submission.repository,
-          merged: submission.mergedAt !== null,
-        })),
+        submissions: [
+          ...submissions.map((submission) => ({
+            id: submission.id,
+            githubPrUrl: submission.githubPrUrl,
+            repository: submission.repository,
+            merged: submission.mergedAt !== null,
+          })),
+          ...prepSubmissions
+            .filter((submission) => submission.programId === enrollment.program.id)
+            .map((submission) => ({
+              id: submission.id,
+              githubPrUrl: submission.githubPrUrl,
+              repository: `${submission.repository} · Pre Month Prep`,
+              merged: submission.mergedAt !== null,
+            })),
+        ],
       })),
     },
   };
@@ -255,12 +270,23 @@ export async function setSubmissionMerged(
     where: { id: submissionId, studentId: student.studentProfile.id },
     select: { id: true },
   });
-  if (!submission) {
+  const prep = submission
+    ? null
+    : await db.prepSubmission.findFirst({
+        where: { id: submissionId, studentId: student.studentProfile.id },
+        select: { id: true },
+      });
+  if (!submission && !prep) {
     return adminInvalid("Choose a pull request.");
   }
-  await db.pRSubmission.update({
-    where: { id: submission.id },
-    data: { mergedAt: merged ? new Date() : null },
-  });
-  return { ok: true, data: { id: submission.id } };
+  const mergedAt = merged ? new Date() : null;
+  if (submission) {
+    await db.pRSubmission.update({ where: { id: submission.id }, data: { mergedAt } });
+    return { ok: true, data: { id: submission.id } };
+  }
+  if (!prep) {
+    return adminInvalid("Choose a pull request.");
+  }
+  await db.prepSubmission.update({ where: { id: prep.id }, data: { mergedAt } });
+  return { ok: true, data: { id: prep.id } };
 }

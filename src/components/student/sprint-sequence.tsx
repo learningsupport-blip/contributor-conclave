@@ -4,6 +4,50 @@ import { OrganisationChangeRequest } from "@/components/student/organisation-cha
 import { buttonCorners, focusRing } from "@/components/ui/styles";
 import type { EnrolledProgramDetail } from "@/lib/student/programs";
 
+function Leaderboard({ program }: { program: EnrolledProgramDetail }) {
+  const rows = program.leaderboard.rows;
+  const scrolls = rows.length > 10;
+  return (
+    <section className="flex flex-col gap-3 border border-ink/20 p-5 dark:border-paper/20" aria-labelledby="leaderboard-heading">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h2 id="leaderboard-heading" className="text-lg font-medium">
+          Leaderboard
+        </h2>
+        <p className="text-sm font-medium">Your position {program.leaderboard.position}</p>
+      </div>
+      <p className="max-w-3xl text-sm leading-6 text-ink/75 dark:text-paper/75">
+        Position follows pull requests raised in your organisations, including Pre Month Prep. G-points are pull requests that have merged, including Pre Month Prep.
+      </p>
+      {rows.length === 0 ? (
+        <p className="text-sm text-ink/70 dark:text-paper/70">No students are on the leaderboard yet.</p>
+      ) : (
+        <div className={scrolls ? "max-h-[32rem] overflow-y-auto" : undefined}>
+          <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-ink/15 dark:border-paper/15">
+                <th scope="col" className="px-3 py-2 font-medium">Position</th>
+                <th scope="col" className="px-3 py-2 font-medium">Student</th>
+                <th scope="col" className="px-3 py-2 font-medium">Pull requests</th>
+                <th scope="col" className="px-3 py-2 font-medium">G-points</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.userId} className={`border-b border-ink/10 last:border-b-0 dark:border-paper/10 ${row.viewer ? "bg-moss-100 text-ink" : ""}`}>
+                  <td className="px-3 py-3">{row.position}</td>
+                  <td className="px-3 py-3">{row.viewer ? `${row.name} (you)` : row.name}</td>
+                  <td className="px-3 py-3">{row.raised}</td>
+                  <td className="px-3 py-3">{row.gPoints}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function StudentOrganisations({ program }: { program: EnrolledProgramDetail }) {
   const primary = program.organisations.find((organisation) => organisation.role === "PRIMARY");
   const secondary = program.organisations.find((organisation) => organisation.role === "SECONDARY");
@@ -52,6 +96,8 @@ export function SprintSequence({ program }: { program: EnrolledProgramDetail }) 
 
       <StudentOrganisations program={program} />
 
+      <Leaderboard program={program} />
+
       <ol className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         <li>
           <Link
@@ -59,14 +105,14 @@ export function SprintSequence({ program }: { program: EnrolledProgramDetail }) 
             className={`flex h-full min-h-52 flex-col bg-ink p-5 text-paper ${buttonCorners} ${focusRing}`}
           >
             <span className="w-fit bg-moss-100 px-2.5 py-1 text-xs font-medium text-ink">
-              {program.prep.qualified ? "Qualified" : `${program.prep.submitted} of ${program.prep.required}`}
+              {program.prep.qualified ? "Completed" : "Optional"}
             </span>
             <span className="mt-5 flex items-start justify-between gap-3 text-base font-medium">
               <span>Pre Month Prep</span>
               <span aria-hidden="true">›</span>
             </span>
             <span className="mt-auto pt-8 text-sm text-paper/75">{program.prep.rangeLabel}</span>
-            <span className="mt-3 text-sm text-paper/75">1 pull request to open the next sprint</span>
+            <span className="mt-3 text-sm text-paper/75">Completing it brings additional benefits.</span>
           </Link>
         </li>
         {program.months.map((month) => (
@@ -76,9 +122,7 @@ export function SprintSequence({ program }: { program: EnrolledProgramDetail }) 
                   <span className="w-fit border border-ink/20 px-2.5 py-1 text-xs font-medium dark:border-paper/25">Locked</span>
                   <span className="mt-5 text-base font-medium">{month.sprintName}</span>
                   <p className="mt-auto pt-8 text-sm leading-6 text-ink/75 dark:text-paper/75">
-                    {month.monthNumber === 1
-                      ? "Submit one pull request in Pre Month Prep to open this sprint."
-                      : "Qualify the previous sprint with your primary organisation, or ask an administrator to approve this sprint."}
+                    Qualify the previous sprint with your primary organisation, or ask an administrator to approve this sprint.
                   </p>
                 </div>
               ) : (

@@ -70,10 +70,8 @@ describe("sprint qualification", () => {
     expect(result.open).toBe(false);
   });
 
-  it("locks a sprint until the previous step qualifies or a waiver is granted", () => {
-    expect(sprintIsLocked(0, false, false)).toBe(true);
-    expect(sprintIsLocked(0, true, false)).toBe(false);
-    expect(sprintIsLocked(0, false, true)).toBe(false);
+  it("locks a later sprint until the previous one qualifies or a waiver is granted", () => {
+    expect(sprintIsLocked(0, false, false)).toBe(false);
     expect(sprintIsLocked(1, false, false)).toBe(true);
     expect(sprintIsLocked(1, true, false)).toBe(false);
     expect(sprintIsLocked(1, false, true)).toBe(false);

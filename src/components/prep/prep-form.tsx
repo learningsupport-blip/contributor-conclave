@@ -9,8 +9,6 @@ import { TextField } from "@/components/ui/text-field";
 type PrepFormBoard = {
   programId: string;
   window: { rangeLabel: string };
-  required: number;
-  submitted: number;
   qualified: boolean;
   organisations: { id: string; name: string }[];
   submissions: { id: string; url: string; repository: string; organisationName: string }[];
@@ -31,11 +29,9 @@ export function PrepForm({
   return (
     <div className="flex max-w-xl flex-col gap-6">
       <p className="text-sm text-ink/75 dark:text-paper/75">
-        {board.window.rangeLabel}. Select an organisation linked to this program and submit a pull request you raised in that month. {board.required} pull request qualifies Pre Month Prep and opens the next sprint.
+        {board.window.rangeLabel}. This step is optional. If you raised a pull request in this month, select an organisation linked to this program and submit it. If you do not have one, skip this step. Completing Pre Month Prep brings additional benefits.
       </p>
-      <p className="text-sm font-medium">
-        {board.qualified ? "Qualified" : `${board.submitted} of ${board.required}`}
-      </p>
+      {board.qualified ? <p className="text-sm font-medium">Completed</p> : null}
       {board.submissions.length > 0 ? (
         <ul className="flex flex-col gap-2">
           {board.submissions.map((submission) => (

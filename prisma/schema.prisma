@@ -827,6 +827,7 @@ model PrepSubmission {
   githubPrUrl    String   @unique @map("github_pr_url")
   repository     String
   raisedOn       DateTime @map("raised_on") @db.Date
+  mergedAt       DateTime? @map("merged_at")
   createdAt      DateTime @default(now()) @map("created_at")
 
   program      Program         @relation(fields: [programId], references: [id], onDelete: Cascade)

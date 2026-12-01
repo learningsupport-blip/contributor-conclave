@@ -11,7 +11,7 @@ export default async function SuperAdminLayout({
 }) {
   const user = await getCurrentUser();
   if (!user) {
-    await redirectToSignedOut();
+    return redirectToSignedOut();
   }
   if (user.role !== "SUPERADMIN" && !(user.screens && user.screens.length > 0)) {
     redirect("/forbidden");

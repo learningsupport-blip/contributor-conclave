@@ -8,7 +8,7 @@ type OrganisationTarget = {
 };
 
 export type LeaderboardScore = {
-  studentId: string;
+  userId: string;
   name: string;
   raised: number;
   gPoints: number;

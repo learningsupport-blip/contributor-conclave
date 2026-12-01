@@ -93,7 +93,7 @@ export async function requireScreen(screen: ApplicationScreenId): Promise<Public
   const user = await getCurrentUser();
 
   if (!user) {
-    await redirectToSignedOut();
+    return redirectToSignedOut();
   }
 
   if (user.role === "SUPERADMIN" || grantsScreen(user.screens, screen)) {
@@ -108,7 +108,7 @@ export async function enforcePageRole(role: Role): Promise<PublicUser> {
     return await requireRole(role);
   } catch (error) {
     if (error instanceof UnauthorizedError) {
-      await redirectToSignedOut();
+      return redirectToSignedOut();
     }
 
     if (error instanceof ForbiddenError) {

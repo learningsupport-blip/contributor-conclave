@@ -189,8 +189,9 @@ describe("accessible components", () => {
     await act(async () => {
       details?.click();
     });
-    expect(container.querySelector("dialog")?.open).toBe(true);
-    expect(container.querySelector("dialog")?.textContent).toContain("Interface tools");
+    const dialog = [...container.querySelectorAll("dialog")].find((item) => item.open);
+    expect(dialog?.open).toBe(true);
+    expect(dialog?.textContent).toContain("Interface tools");
     await expectNoViolations(container);
   });
 

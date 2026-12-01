@@ -1,7 +1,7 @@
 import "server-only";
 
 import { db } from "@/lib/db";
-import { sendBrevoEmail } from "@/lib/auth/brevo";
+import { sendSmtpEmail } from "@/lib/auth/smtp";
 import {
   SIGNUP_CODE_RESEND_MS,
   SIGNUP_CODE_TTL_MS,
@@ -43,7 +43,7 @@ export async function sendSignupCode(email: string): Promise<{ ok: true } | Sign
     return { ok: false, formError: "Email codes are not configured yet." };
   }
 
-  const sent = await sendBrevoEmail({
+  const sent = await sendSmtpEmail({
     to: email,
     subject: "Your Contributor Conclave sign-up code",
     text: `Your sign-up code is ${code}. It expires in 10 minutes. If you did not ask for this, you can ignore the email.`,

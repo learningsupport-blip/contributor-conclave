@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { sendBrevoEmail } from "@/lib/auth/brevo";
+import {
+  sendSmtpEmail,
+  type SmtpMessage,
+  type SmtpTransportConfig,
+} from "@/lib/auth/smtp";
 import {
   SIGNUP_CODE_ATTEMPTS,
   newSignupCode,
@@ -10,15 +14,29 @@ import {
 } from "@/lib/auth/signup-code";
 
 const original = {
-  key: process.env.BREVO_API_KEY,
-  sender: process.env.BREVO_SENDER_EMAIL,
-  name: process.env.BREVO_SENDER_NAME,
+  host: process.env.SMTP_HOST,
+  port: process.env.SMTP_PORT,
+  user: process.env.SMTP_USER,
+  pass: process.env.SMTP_PASS,
+  fromEmail: process.env.SMTP_FROM_EMAIL,
+  fromName: process.env.SMTP_FROM_NAME,
 };
 
 afterEach(() => {
-  process.env.BREVO_API_KEY = original.key;
-  process.env.BREVO_SENDER_EMAIL = original.sender;
-  process.env.BREVO_SENDER_NAME = original.name;
+  for (const [key, value] of [
+    ["SMTP_HOST", original.host],
+    ["SMTP_PORT", original.port],
+    ["SMTP_USER", original.user],
+    ["SMTP_PASS", original.pass],
+    ["SMTP_FROM_EMAIL", original.fromEmail],
+    ["SMTP_FROM_NAME", original.fromName],
+  ] as const) {
+    if (value === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = value;
+    }
+  }
 });
 
 describe("signup codes", () => {
@@ -62,40 +80,61 @@ describe("signup codes", () => {
   });
 });
 
-describe("Brevo mail", () => {
-  it("posts the code to Brevo with the server API key", async () => {
-    process.env.BREVO_API_KEY = "test-key";
-    process.env.BREVO_SENDER_EMAIL = "noreply@example.com";
-    process.env.BREVO_SENDER_NAME = "Contributor Conclave";
-    let captured: { url: string; init: RequestInit } | undefined;
-    const result = await sendBrevoEmail(
+describe("SMTP mail", () => {
+  it("sends the code through the configured SMTP server", async () => {
+    process.env.SMTP_HOST = "smtp-relay.brevo.com";
+    process.env.SMTP_PORT = "587";
+    process.env.SMTP_USER = "login@smtp-brevo.com";
+    process.env.SMTP_PASS = "test-smtp-key";
+    process.env.SMTP_FROM_EMAIL = "noreply@contributors-conclave.app";
+    process.env.SMTP_FROM_NAME = "Contributor Conclave";
+
+    let captured: { config: SmtpTransportConfig; message: SmtpMessage } | undefined;
+    const result = await sendSmtpEmail(
       { to: "student@example.com", subject: "Code", text: "Your sign-up code is 123456." },
-      async (url, init) => {
-        captured = { url: String(url), init: init ?? {} };
-        return new Response("{}", { status: 201 });
+      async (config, message) => {
+        captured = { config, message };
       },
     );
+
     expect(result).toEqual({ ok: true });
-    expect(captured?.url).toBe("https://api.brevo.com/v3/smtp/email");
-    const headers = new Headers(captured?.init.headers);
-    expect(headers.get("api-key")).toBe("test-key");
-    const body = JSON.parse(String(captured?.init.body)) as { textContent: string; sender: { email: string } };
-    expect(body.textContent).toContain("123456");
-    expect(body.sender.email).toBe("noreply@example.com");
+    expect(captured?.config).toEqual({
+      host: "smtp-relay.brevo.com",
+      port: 587,
+      secure: false,
+      auth: { user: "login@smtp-brevo.com", pass: "test-smtp-key" },
+    });
+    expect(captured?.message.from).toBe('"Contributor Conclave" <noreply@contributors-conclave.app>');
+    expect(captured?.message.to).toBe("student@example.com");
+    expect(captured?.message.text).toContain("123456");
   });
 
-  it("does not call Brevo when the key or sender is missing", async () => {
-    delete process.env.BREVO_API_KEY;
-    delete process.env.BREVO_SENDER_EMAIL;
+  it("does not send when SMTP credentials or sender are missing", async () => {
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASS;
+    delete process.env.SMTP_FROM_EMAIL;
     let called = false;
-    const result = await sendBrevoEmail(
+    const result = await sendSmtpEmail(
       { to: "student@example.com", subject: "Code", text: "123456" },
       async () => {
         called = true;
-        return new Response("{}", { status: 201 });
       },
     );
     expect(result).toEqual({ ok: false, unconfigured: true });
     expect(called).toBe(false);
+  });
+
+  it("returns ok: false when the SMTP relay rejects the message", async () => {
+    process.env.SMTP_USER = "login@smtp-brevo.com";
+    process.env.SMTP_PASS = "test-smtp-key";
+    process.env.SMTP_FROM_EMAIL = "noreply@contributors-conclave.app";
+    const result = await sendSmtpEmail(
+      { to: "student@example.com", subject: "Code", text: "123456" },
+      async () => {
+        const error = Object.assign(new Error("Auth failed"), { code: "EAUTH", responseCode: 535 });
+        throw error;
+      },
+    );
+    expect(result).toEqual({ ok: false });
   });
 });

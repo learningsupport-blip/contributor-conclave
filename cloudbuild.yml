@@ -15,7 +15,8 @@ substitutions:
   _SUPERADMIN_PASSWORD_SECRET: contributor-conclave-superadmin-password
   # Same Secret Manager entry the analyzer mounts as ANALYSIS_TOKEN.
   _PR_ANALYSIS_TOKEN_SECRET: pr-analyzer-token
-  _BREVO_API_KEY_SECRET: contributor-conclave-brevo-api-key
+  _SMTP_USER_SECRET: contributor-conclave-smtp-user
+  _SMTP_PASS_SECRET: contributor-conclave-smtp-pass
   _OTP_PEPPER_SECRET: contributor-conclave-otp-pepper
   _PR_ANALYSIS_SERVICE: pr-analyzer-service
   _MIN_INSTANCES: "0"
@@ -220,8 +221,8 @@ steps:
           --concurrency ${_CONCURRENCY} \
           --timeout 300 \
           --set-cloudsql-instances "$$INSTANCE" \
-          --update-env-vars "PR_ANALYSIS_URL=$${ANALYZER_URL}/review,BREVO_SENDER_EMAIL=noreply@contributors-conclave.app,BREVO_SENDER_NAME=Contributor-Conclave" \
-          --set-secrets "DATABASE_URL=${_DATABASE_SECRET}:latest,GITHUB_TOKEN=${_GITHUB_TOKEN_SECRET}:latest,MESSAGE_ENCRYPTION_KEY=${_MESSAGE_KEY_SECRET}:latest,SUPERADMIN_PASSWORD=${_SUPERADMIN_PASSWORD_SECRET}:latest,PR_ANALYSIS_TOKEN=${_PR_ANALYSIS_TOKEN_SECRET}:latest,BREVO_API_KEY=${_BREVO_API_KEY_SECRET}:latest,OTP_PEPPER=${_OTP_PEPPER_SECRET}:latest" \
+          --update-env-vars "PR_ANALYSIS_URL=$${ANALYZER_URL}/review,SMTP_HOST=smtp-relay.brevo.com,SMTP_PORT=587,SMTP_FROM_EMAIL=noreply@contributors-conclave.app,SMTP_FROM_NAME=Contributor-Conclave" \
+          --set-secrets "DATABASE_URL=${_DATABASE_SECRET}:latest,GITHUB_TOKEN=${_GITHUB_TOKEN_SECRET}:latest,MESSAGE_ENCRYPTION_KEY=${_MESSAGE_KEY_SECRET}:latest,SUPERADMIN_PASSWORD=${_SUPERADMIN_PASSWORD_SECRET}:latest,PR_ANALYSIS_TOKEN=${_PR_ANALYSIS_TOKEN_SECRET}:latest,SMTP_USER=${_SMTP_USER_SECRET}:latest,SMTP_PASS=${_SMTP_PASS_SECRET}:latest,OTP_PEPPER=${_OTP_PEPPER_SECRET}:latest" \
           --allow-unauthenticated \
           --ingress all \
           --quiet

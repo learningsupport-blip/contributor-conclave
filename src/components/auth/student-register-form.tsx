@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 
 import { registerStudentAction, sendSignupOtpAction } from "@/app/actions/auth";
 import { Field } from "@/components/auth/field";
+import { OtpBoxes } from "@/components/auth/otp-boxes";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { SelectField } from "@/components/ui/select-field";
 import { buttonCorners, focusRing } from "@/components/ui/styles";
@@ -38,14 +39,7 @@ export function StudentRegisterForm({
           {otpPending ? "Sending…" : "Send OTP"}
         </button>
       </div>
-      <Field
-        id="otp"
-        name="otp"
-        label="Email code"
-        autoComplete="one-time-code"
-        inputMode="numeric"
-        errors={errors?.otp}
-      />
+      <OtpBoxes errors={errors?.otp} />
       {otpState?.formError ? (
         <p role="alert" className="text-sm text-red-700 dark:text-red-400">
           {otpState.formError}

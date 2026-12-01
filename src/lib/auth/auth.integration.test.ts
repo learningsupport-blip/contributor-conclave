@@ -17,6 +17,8 @@ import { SESSION_COOKIE, clearedSessionCookieOptions, sessionCookieOptions } fro
 import { clearStaleSession } from "@/lib/auth/session";
 import { resetAuthThrottle } from "@/lib/auth/throttle";
 import { ForbiddenError, UnauthorizedError } from "@/lib/auth/errors";
+import { signupCodeHash } from "@/lib/auth/signup-code";
+import { TEST_SIGNUP_CODE } from "@/test/constants";
 import { insertUser } from "@/test/fixtures";
 
 const cookieStore = vi.hoisted(() => {
@@ -55,12 +57,29 @@ function uniqueId() {
   return randomUUID().slice(0, 8);
 }
 
-function studentPayload(id = uniqueId()) {
+async function issueSignupCode(email: string) {
+  const codeHash = signupCodeHash(email.toLowerCase(), TEST_SIGNUP_CODE);
+  if (!codeHash) {
+    throw new Error("OTP_PEPPER is not set for the integration tests.");
+  }
+  await db.signupEmailCode.create({
+    data: {
+      email: email.toLowerCase(),
+      codeHash,
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    },
+  });
+}
+
+async function studentPayload(id = uniqueId()) {
+  const email = `student-${id}@auth-test.example`;
+  await issueSignupCode(email);
   return {
     role: "STUDENT",
     firstName: "Ada",
     lastName: "Lovelace",
-    email: `student-${id}@auth-test.example`,
+    email,
+    otp: TEST_SIGNUP_CODE,
     associated: "yes",
     productId: niatProductId,
     password,
@@ -123,6 +142,9 @@ afterEach(async () => {
     });
     await db.product.deleteMany({ where: { createdById: { in: userIds } } });
   }
+  await db.signupEmailCode.deleteMany({
+    where: { email: { endsWith: "@auth-test.example" } },
+  });
   await db.user.deleteMany({
     where: { email: { endsWith: "@auth-test.example" } },
   });
@@ -130,7 +152,7 @@ afterEach(async () => {
 
 describe("registration", () => {
   it("creates a student and stores only a password hash", async () => {
-    const payload = studentPayload();
+    const payload = await studentPayload();
     const response = await register(post("http://localhost/api/auth/register", payload));
     const body = await response.json();
 
@@ -198,7 +220,7 @@ describe("registration", () => {
   });
 
   it("rejects admin registration from the browser", async () => {
-    const payload = { ...studentPayload(), role: "ADMIN" };
+    const payload = { ...(await studentPayload()), role: "ADMIN" };
     const response = await register(post("http://localhost/api/auth/register", payload));
 
     expect(response.status).toBe(400);
@@ -206,12 +228,13 @@ describe("registration", () => {
   });
 
   it("rejects duplicate email, employee ID, and GitHub username", async () => {
-    const first = studentPayload("dup");
+    const first = await studentPayload("dup");
     expect((await register(post("http://localhost/api/auth/register", first))).status).toBe(201);
+    await issueSignupCode(first.email);
 
     const sameEmail = await register(
       post("http://localhost/api/auth/register", {
-        ...studentPayload("other"),
+        ...(await studentPayload("other")),
         email: first.email.toUpperCase(),
       }),
     );
@@ -238,7 +261,7 @@ describe("registration", () => {
   });
 
   it("links a student who answers no to the General product", async () => {
-    const payload = { ...studentPayload("general"), associated: "no", productId: niatProductId };
+    const payload = { ...(await studentPayload("general")), associated: "no", productId: niatProductId };
     const response = await register(post("http://localhost/api/auth/register", payload));
     expect(response.status).toBe(201);
 
@@ -250,7 +273,7 @@ describe("registration", () => {
   it("rejects mismatched passwords", async () => {
     const response = await register(
       post("http://localhost/api/auth/register", {
-        ...studentPayload(),
+        ...(await studentPayload()),
         confirmPassword: "Different-1!",
       }),
     );
@@ -261,7 +284,7 @@ describe("registration", () => {
 
 describe("login, logout, and session", () => {
   it("logs in with valid credentials and rejects invalid ones", async () => {
-    const payload = studentPayload();
+    const payload = await studentPayload();
     await register(post("http://localhost/api/auth/register", payload));
     cookieStore.clear();
 
@@ -297,7 +320,7 @@ describe("login, logout, and session", () => {
   });
 
   it("returns the current user and clears it on logout", async () => {
-    const payload = studentPayload();
+    const payload = await studentPayload();
     await register(post("http://localhost/api/auth/register", payload));
 
     const session = await currentSession();
@@ -323,7 +346,7 @@ describe("login, logout, and session", () => {
   });
 
   it("replaces this browser's previous session on the next login", async () => {
-    const payload = studentPayload();
+    const payload = await studentPayload();
     await register(post("http://localhost/api/auth/register", payload));
     const first = await db.session.findFirstOrThrow({ where: { user: { email: payload.email } } });
 
@@ -336,7 +359,7 @@ describe("login, logout, and session", () => {
   });
 
   it("leaves another browser's session in place when this one signs out", async () => {
-    const payload = studentPayload();
+    const payload = await studentPayload();
     await register(post("http://localhost/api/auth/register", payload));
     const firstToken = cookieStore.get(SESSION_COOKIE)?.value;
     expect(firstToken).toBeTruthy();
@@ -358,7 +381,7 @@ describe("login, logout, and session", () => {
   });
 
   it("drops a cookie whose session row is already gone", async () => {
-    const payload = studentPayload();
+    const payload = await studentPayload();
     await register(post("http://localhost/api/auth/register", payload));
     await db.session.deleteMany({ where: { user: { email: payload.email } } });
 
@@ -380,7 +403,7 @@ describe("login, logout, and session", () => {
 
 describe("role authorization", () => {
   it("uses the database role and ignores a client-supplied role", async () => {
-    const payload = studentPayload();
+    const payload = await studentPayload();
     await register(post("http://localhost/api/auth/register", payload));
 
     const session = await currentSession();

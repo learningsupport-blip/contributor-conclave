@@ -7,6 +7,7 @@ const student = {
   firstName: "Sita",
   lastName: "Student",
   email: "Sita@Example.test",
+  otp: "123456",
   associated: "yes",
   productId: "00000000-0000-4000-8000-000000000101",
   password: "Test-password-1",
@@ -42,6 +43,7 @@ describe("registration and login validation", () => {
       expect(declined.data.productId).toBeUndefined();
     }
 
+    expect(studentRegistrationSchema.safeParse({ ...student, otp: "12" }).success).toBe(false);
     expect(studentRegistrationSchema.safeParse({ ...student, associated: "yes", productId: "" }).success).toBe(false);
     expect(studentRegistrationSchema.safeParse({ ...student, associated: "" }).success).toBe(false);
     expect(githubUsernameSchema.safeParse("Sita-Student").data).toBe("sita-student");

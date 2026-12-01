@@ -224,9 +224,11 @@ export async function removeFixtures(domain: string, stackPrefix: string) {
     await db.auditLog.deleteMany({ where: { actorId: { in: userIds } } });
     await db.notification.deleteMany({ where: { recipientId: { in: userIds } } });
     await db.session.deleteMany({ where: { userId: { in: userIds } } });
+    await db.signupEmailCode.deleteMany({ where: { email: { endsWith: domain } } });
     await db.user.deleteMany({ where: { id: { in: userIds } } });
   }
 
+  await db.signupEmailCode.deleteMany({ where: { email: { endsWith: domain } } });
   await db.applicationRequestLog.deleteMany({ where: { actorEmail: { endsWith: domain } } });
   await db.techStack.deleteMany({ where: { name: { startsWith: stackPrefix } } });
 }

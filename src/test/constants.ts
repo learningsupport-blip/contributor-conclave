@@ -1,5 +1,7 @@
 /** Test-only values. Never use these as production credentials. */
 export const TEST_MESSAGE_KEY = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=";
+export const TEST_OTP_PEPPER = "test-otp-pepper";
+export const TEST_SIGNUP_CODE = "123456";
 
 export const E2E_PASSWORD = "Test-password-1";
 export const E2E_DOMAIN = "@e2e.test";

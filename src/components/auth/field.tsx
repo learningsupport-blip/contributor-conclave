@@ -7,6 +7,7 @@ export function Field(
     name: string;
     type?: string;
     autoComplete?: string;
+    inputMode?: "numeric" | "tel" | "email" | "text";
     value?: string;
     onChange?: (value: string) => void;
     describedBy?: string;

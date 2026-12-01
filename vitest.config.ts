@@ -3,7 +3,7 @@ import path from "node:path";
 import { defineConfig } from "vitest/config";
 
 import { TEST_DATABASE_URL } from "./src/test/database-url";
-import { TEST_MESSAGE_KEY } from "./src/test/constants";
+import { TEST_MESSAGE_KEY, TEST_OTP_PEPPER } from "./src/test/constants";
 
 const alias = {
   "@": path.resolve(__dirname, "src"),
@@ -54,6 +54,7 @@ export default defineConfig({
           env: {
             DATABASE_URL: TEST_DATABASE_URL,
             MESSAGE_ENCRYPTION_KEY: TEST_MESSAGE_KEY,
+            OTP_PEPPER: TEST_OTP_PEPPER,
           },
         },
       },

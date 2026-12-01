@@ -5,10 +5,12 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 
 import { authenticate, registerMentor, registerStudent } from "@/lib/auth/accounts";
+import { sendSignupCode } from "@/lib/auth/signup-otp";
 import { landingPath } from "@/lib/auth/authorization";
 import { createSession, revokeCurrentSession } from "@/lib/auth/session";
 import { recordObservedRequest } from "@/lib/superadmin/request-log";
 import {
+  emailSchema,
   loginSchema,
   mentorRegistrationSchema,
   studentRegistrationSchema,
@@ -23,6 +25,25 @@ export type AuthFormState = {
 
 function readForm(formData: FormData) {
   return Object.fromEntries(formData.entries());
+}
+
+export async function sendSignupOtpAction(
+  _state: AuthFormState | undefined,
+  formData: FormData,
+): Promise<AuthFormState> {
+  const parsed = emailSchema.safeParse(formData.get("email"));
+  if (!parsed.success) {
+    return { fieldErrors: { email: ["Enter a valid email address."] } };
+  }
+
+  const result = await sendSignupCode(parsed.data);
+  if (!result.ok) {
+    return {
+      ...(result.fieldErrors ? { fieldErrors: result.fieldErrors } : {}),
+      ...(result.formError ? { formError: result.formError } : {}),
+    };
+  }
+  return { notice: "Code sent. It expires in 10 minutes." };
 }
 
 export async function registerStudentAction(

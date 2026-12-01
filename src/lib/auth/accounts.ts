@@ -2,6 +2,7 @@ import { Prisma } from "@/generated/prisma/client";
 
 import { db } from "@/lib/db";
 import { logError } from "@/lib/log";
+import { consumeSignupCode } from "@/lib/auth/signup-otp";
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import { publicUserSelect, type PublicUser } from "@/lib/auth/types";
 import type {
@@ -105,6 +106,16 @@ export async function registerStudent(
   input: StudentRegistration,
 ): Promise<AuthSuccess | AuthFailure> {
   try {
+    const code = await consumeSignupCode(input.email, input.otp);
+    if (!code.ok) {
+      return {
+        ok: false,
+        status: 400,
+        ...(code.fieldErrors ? { fieldErrors: code.fieldErrors } : {}),
+        ...(code.formError ? { formError: code.formError } : {}),
+      };
+    }
+
     const passwordHash = await hashPassword(input.password);
     const user = await db.$transaction(async (tx) => {
       const created = await tx.user.create({

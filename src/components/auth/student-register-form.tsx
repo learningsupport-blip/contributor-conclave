@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 
-import { registerStudentAction } from "@/app/actions/auth";
+import { registerStudentAction, sendSignupOtpAction } from "@/app/actions/auth";
 import { Field } from "@/components/auth/field";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { SelectField } from "@/components/ui/select-field";
@@ -14,6 +14,7 @@ export function StudentRegisterForm({
   products: { id: string; name: string }[];
 }) {
   const [state, action, pending] = useActionState(registerStudentAction, undefined);
+  const [otpState, sendOtp, otpPending] = useActionState(sendSignupOtpAction, undefined);
   const [associated, setAssociated] = useState("");
   const errors = state?.fieldErrors;
 
@@ -28,12 +29,38 @@ export function StudentRegisterForm({
           <Field id="email" name="email" label="Email" type="email" autoComplete="email" errors={errors?.email} />
         </div>
         <button
-          type="button"
-          className={`inline-flex h-11 shrink-0 items-center justify-center border border-ink/40 px-4 text-sm font-medium dark:border-paper/40 ${buttonCorners} ${focusRing}`}
+          type="submit"
+          formAction={sendOtp}
+          formNoValidate
+          disabled={otpPending}
+          className={`inline-flex h-11 shrink-0 items-center justify-center border border-ink/40 px-4 text-sm font-medium disabled:opacity-60 dark:border-paper/40 ${buttonCorners} ${focusRing}`}
         >
-          Send OTP
+          {otpPending ? "Sending…" : "Send OTP"}
         </button>
       </div>
+      <Field
+        id="otp"
+        name="otp"
+        label="Email code"
+        autoComplete="one-time-code"
+        inputMode="numeric"
+        errors={errors?.otp}
+      />
+      {otpState?.formError ? (
+        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+          {otpState.formError}
+        </p>
+      ) : null}
+      {otpState?.notice ? (
+        <p role="status" className="text-sm text-ink/75">
+          {otpState.notice}
+        </p>
+      ) : null}
+      {otpState?.fieldErrors?.email ? (
+        <p role="alert" className="text-sm text-amber-800 dark:text-amber-100">
+          {otpState.fieldErrors.email[0]}
+        </p>
+      ) : null}
       <fieldset>
         <legend className="text-sm font-medium">Are you associated with Nxtwave&apos;s Product</legend>
         <div className="mt-3 flex flex-wrap gap-6">

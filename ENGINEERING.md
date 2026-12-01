@@ -94,6 +94,8 @@ A Cloud Build trigger runs `cloudbuild.yml` on a push to the production branch. 
 | `_SUPERADMIN_PASSWORD_SECRET` | `contributor-conclave-superadmin-password` | Secret Manager id for the initial super admin password |
 | `_PR_ANALYSIS_TOKEN_SECRET` | `pr-analyzer-token` | Secret Manager id shared with the analyzer. Cloud Run mounts it as `PR_ANALYSIS_TOKEN`. |
 | `_PR_ANALYSIS_SERVICE` | `pr-analyzer-service` | Cloud Run service whose URL, plus `/review`, becomes `PR_ANALYSIS_URL` |
+| `_BREVO_API_KEY_SECRET` | `contributor-conclave-brevo-api-key` | Secret Manager id for the Brevo API key |
+| `_OTP_PEPPER_SECRET` | `contributor-conclave-otp-pepper` | Secret Manager id for the sign-up code hash pepper |
 | `_MIN_INSTANCES` | `0` | Cloud Run minimum instances |
 | `_MAX_INSTANCES` | `10` | Cloud Run maximum instances. Keep this inside the Cloud SQL connection budget |
 | `_CONCURRENCY` | `40` | Requests accepted per instance |
@@ -281,6 +283,10 @@ Store these in Secret Manager and mount them as Cloud Run environment variables 
 | `SUPERADMIN_PASSWORD` | Web service, only to create the super admin on first start |
 | `PR_ANALYSIS_URL` | Web service. The deploy step sets this to the analyzer service URL plus `/review`. It is not a secret. |
 | `PR_ANALYSIS_TOKEN` | Web service. The same Secret Manager value the analyzer reads as `ANALYSIS_TOKEN`. The browser never receives it. |
+| `BREVO_API_KEY` | Web service. Sends the student sign-up code through Brevo. The browser never receives it. |
+| `OTP_PEPPER` | Web service. Hashes sign-up codes before they are stored. |
+| `BREVO_SENDER_EMAIL` | Web service. The verified sender `noreply@contributors-conclave.app`. The deploy step sets it directly. It is not a Secret Manager value, because a Cloud Build substitution cannot contain `@`. |
+| `BREVO_SENDER_NAME` | Web service. Display name on the sign-up email. The deploy step sets `Contributor-Conclave`. |
 
 Local values live only in `.env`. `.env.example` documents the variable names and the local Docker URL. A Cloud SQL URL does not belong in that file.
 

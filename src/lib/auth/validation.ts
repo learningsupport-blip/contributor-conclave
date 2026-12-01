@@ -87,6 +87,10 @@ export const studentRegistrationSchema = z
     firstName: nameSchema,
     lastName: nameSchema,
     email: emailSchema,
+    otp: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, { error: "Enter the 6-digit code from your email." }),
     associated: z.enum(["yes", "no"], {
       error: "Choose whether you are associated with an NxtWave product.",
     }),
@@ -111,6 +115,7 @@ export const studentRegistrationSchema = z
     firstName: value.firstName,
     lastName: value.lastName,
     email: value.email,
+    otp: value.otp,
     associated: value.associated,
     productId: value.associated === "yes" ? value.productId : undefined,
     password: value.password,

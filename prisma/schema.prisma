@@ -183,6 +183,20 @@ model User {
   @@map("users")
 }
 
+/// A one-time sign-up code. Only the hash is stored.
+model SignupEmailCode {
+  id         String    @id @default(uuid()) @db.Uuid
+  email      String    @db.Citext
+  codeHash   String    @map("code_hash")
+  expiresAt  DateTime  @map("expires_at")
+  attempts   Int       @default(0)
+  consumedAt DateTime? @map("consumed_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([email, createdAt])
+  @@map("signup_email_codes")
+}
+
 /// Opaque server session. The cookie stores the raw token; only tokenHash is persisted.
 model Session {
   id        String   @id @default(uuid()) @db.Uuid

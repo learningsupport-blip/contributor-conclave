@@ -31,5 +31,5 @@ export async function completeMentorProfileAction(
     return { formError: result.formError, fieldErrors: result.fieldErrors };
   }
 
-  redirect("/mentor");
+  redirect("/mentor/programs");
 }

@@ -1,4 +1,4 @@
-import { MyPrograms } from "@/components/mentor/program-enrollment";
+import { MentorPrograms, MyPrograms } from "@/components/mentor/program-enrollment";
 import { MentorSection } from "@/components/mentor/section";
 import { ErrorState } from "@/components/ui/error-state";
 import { requireMentor } from "@/lib/auth/authorization";
@@ -11,8 +11,20 @@ export default async function MyProgramsPage() {
   const programs = await listMentorPrograms(mentor.id);
 
   return (
-      <MentorSection title="My Programs" description="Open raised pull requests and assigned pods for a program you enrolled in. Organisation choices stay locked until a super admin unlocks them.">
-      {!programs.ok ? <ErrorState title="Programs unavailable" message={programs.message} /> : <MyPrograms programs={programs.data.enrolled} />}
+    <MentorSection
+      title="My Programs"
+      description="Programs that are open for you appear here after your profile is complete. Organisation choices stay locked until a super admin unlocks them."
+    >
+      {programs.ok ? (
+        <>
+          <MentorPrograms offers={programs.data.offers} />
+          {programs.data.enrolled.length > 0 || programs.data.offers.length === 0 ? (
+            <MyPrograms programs={programs.data.enrolled} />
+          ) : null}
+        </>
+      ) : (
+        <ErrorState title="Programs unavailable" message={programs.message} />
+      )}
     </MentorSection>
   );
 }

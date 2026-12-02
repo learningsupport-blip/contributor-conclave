@@ -18,7 +18,7 @@ export default async function MentorLayout({
     redirect(MENTOR_PROFILE_COMPLETION_PATH);
   }
   if ((!gate.required || gate.complete) && path === MENTOR_PROFILE_COMPLETION_PATH) {
-    redirect("/mentor");
+    redirect("/mentor/programs");
   }
 
   return <WorkspaceShell>{children}</WorkspaceShell>;

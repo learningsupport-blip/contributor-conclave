@@ -297,12 +297,26 @@ function EnrolledStudentRow({
   );
 }
 
-function MentorConfig({ programId, count }: { programId: string; count: number }) {
+function MentorRequirement({ programId, count }: { programId: string; count: number }) {
+  const serverCount = count === 1 || count === 2 || count === 3 ? count : 0;
+  const [confirmed, setConfirmed] = useState<number | null>(null);
+  if (confirmed !== null && serverCount === confirmed) {
+    setConfirmed(null);
+  }
+  const spoken = confirmed ?? serverCount;
+  const saved = confirmed ?? (serverCount > 0 ? serverCount : 3);
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(String(saved));
   const [state, action, pending] = useActionState(async (previous: OrganisationFormState | undefined, formData: FormData) => {
     const result = await setMentorOrganisationCountAction(previous, formData);
     if (result.saved) {
-      setOpen(false);
+      const next = Number(formData.get("count"));
+      if (next === 1 || next === 2 || next === 3) {
+        setConfirmed(next);
+        setDraft(String(next));
+      }
+      setEditing(false);
     }
     return result;
   }, undefined);
@@ -311,12 +325,20 @@ function MentorConfig({ programId, count }: { programId: string; count: number }
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink/70 dark:text-paper/70">
-          {count > 0
-            ? `Each mentor chooses ${count} organisations from the ones linked to this program.`
+          {spoken > 0
+            ? `Each mentor chooses ${spoken} organisations from the ones linked to this program.`
             : "Mentors are not asked to choose organisations yet."}
         </p>
-        <button type="button" className={quietButton} onClick={() => setOpen((current) => !current)}>
-          Config
+        <button
+          type="button"
+          className={quietButton}
+          onClick={() => {
+            setEditing(false);
+            setDraft(String(saved));
+            setOpen((current) => !current);
+          }}
+        >
+          Program Requirement
         </button>
       </div>
       {open ? (
@@ -326,8 +348,10 @@ function MentorConfig({ programId, count }: { programId: string; count: number }
             Organisations a mentor chooses
             <select
               name="count"
-              defaultValue={count > 0 ? String(count) : "3"}
-              className={`h-11 border border-ink/20 bg-transparent px-3 dark:border-paper/25 ${focusRing}`}
+              value={editing ? draft : String(saved)}
+              disabled={!editing || pending}
+              onChange={(event) => setDraft(event.target.value)}
+              className={`h-11 border border-ink/20 bg-transparent px-3 disabled:opacity-70 dark:border-paper/25 ${focusRing}`}
             >
               <option value="1">1</option>
               <option value="2">2</option>
@@ -340,9 +364,22 @@ function MentorConfig({ programId, count }: { programId: string; count: number }
               {state.formError}
             </p>
           ) : null}
-          <SubmitButton pending={pending} pendingLabel="Saving…">
-            Save
-          </SubmitButton>
+          {editing ? (
+            <SubmitButton pending={pending} pendingLabel="Saving…">
+              Save
+            </SubmitButton>
+          ) : (
+            <button
+              type="button"
+              className={quietButton}
+              onClick={() => {
+                setDraft(String(saved));
+                setEditing(true);
+              }}
+            >
+              Edit
+            </button>
+          )}
         </form>
       ) : null}
     </div>
@@ -405,7 +442,7 @@ export function ProgramEnrollmentBoard({
         <h2 className="text-lg font-medium">
           Mentors <span className="text-sm font-normal text-ink/70 dark:text-paper/70">{mentorCount} enrolled</span>
         </h2>
-        <MentorConfig programId={programId} count={mentorOrganisationCount} />
+        <MentorRequirement programId={programId} count={mentorOrganisationCount} />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <PersonColumn
             title="Enrolled"

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { passwordMatchStatus } from "@/lib/auth/password-match";
-import { githubUsernameSchema, loginSchema, mobileNumberSchema, passwordSchema, studentRegistrationSchema } from "@/lib/auth/validation";
+import { missingPasswordRules, passwordMatchStatus } from "@/lib/auth/password-match";
+import { githubUsernameSchema, loginSchema, mentorRegistrationSchema, mobileNumberSchema, passwordSchema, studentRegistrationSchema } from "@/lib/auth/validation";
 
 const student = {
   firstName: "Sita",
@@ -20,6 +20,20 @@ describe("registration and login validation", () => {
     expect(passwordSchema.safeParse("longpassword").success).toBe(false);
     expect(passwordSchema.safeParse("longpassword1").success).toBe(false);
     expect(passwordSchema.safeParse("Test-password-1").success).toBe(true);
+  });
+
+  it("lists every password rule that is still missing", () => {
+    expect(missingPasswordRules("password")).toEqual([
+      "Contain at least one number.",
+      "Contain at least one special character.",
+    ]);
+    expect(missingPasswordRules("")).toEqual([
+      "Be at least 8 characters long.",
+      "Contain at least one letter.",
+      "Contain at least one number.",
+      "Contain at least one special character.",
+    ]);
+    expect(missingPasswordRules("Test-password-1")).toEqual([]);
   });
 
   it("reports whether a confirmation matches the password", () => {
@@ -44,6 +58,19 @@ describe("registration and login validation", () => {
     }
 
     expect(studentRegistrationSchema.safeParse({ ...student, otp: "12" }).success).toBe(false);
+    const mentor = mentorRegistrationSchema.safeParse({
+      firstName: "Grace",
+      lastName: "Hopper",
+      email: "Grace@Example.test",
+      otp: "123456",
+      password: "Test-password-1",
+      confirmPassword: "Test-password-1",
+    });
+    expect(mentor.success).toBe(true);
+    if (mentor.success) {
+      expect(mentor.data.email).toBe("grace@example.test");
+    }
+    expect(mentorRegistrationSchema.safeParse({ ...student, otp: "12" }).success).toBe(false);
     expect(studentRegistrationSchema.safeParse({ ...student, associated: "yes", productId: "" }).success).toBe(false);
     expect(studentRegistrationSchema.safeParse({ ...student, associated: "" }).success).toBe(false);
     expect(githubUsernameSchema.safeParse("Sita-Student").data).toBe("sita-student");

@@ -33,6 +33,7 @@ describe("profile edits", () => {
         lastName: "Hopper",
         email: "grace@example.com",
         employeeId: " ",
+        mobileNumber: "9876543210",
         githubUsername: "",
       }).success,
     ).toBe(false);

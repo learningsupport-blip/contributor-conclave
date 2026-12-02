@@ -63,6 +63,7 @@ export const mentorProfileEditSchema = z.object({
     .trim()
     .min(1, { error: "Enter an employee ID." })
     .max(64, { error: "Employee ID must be 64 characters or fewer." }),
+  mobileNumber: mobileNumberSchema,
   githubUsername: optionalGithub,
 });
 

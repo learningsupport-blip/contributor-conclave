@@ -104,6 +104,7 @@ const ROUTES: { prefix: string; area: LogArea; operation: string }[] = [
   { prefix: "/mentor/pull-requests", area: "MENTOR", operation: "Viewed assigned pull requests" },
   { prefix: "/mentor/reviews", area: "REVIEWS", operation: "Viewed pending reviews" },
   { prefix: "/mentor/history", area: "REVIEWS", operation: "Viewed review history" },
+  { prefix: "/mentor/profile-completion", area: "PROFILE", operation: "Viewed profile completion" },
   { prefix: "/mentor/profile", area: "PROFILE", operation: "Viewed profile" },
   { prefix: "/mentor", area: "MENTOR", operation: "Viewed mentor overview" },
   { prefix: "/login", area: "AUTH", operation: "Viewed sign in" },

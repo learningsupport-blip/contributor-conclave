@@ -8,8 +8,10 @@ export function Field(
     type?: string;
     autoComplete?: string;
     inputMode?: "numeric" | "tel" | "email" | "text";
+    defaultValue?: string;
     value?: string;
     onChange?: (value: string) => void;
+    onFocus?: () => void;
     describedBy?: string;
     invalid?: boolean;
     errors?: string[];

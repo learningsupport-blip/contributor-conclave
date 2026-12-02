@@ -4,50 +4,11 @@ import { useActionState, useState } from "react";
 
 import { completeProfileAction, type ProfileCompletionFormState } from "@/app/actions/profile-completion";
 import { Field } from "@/components/auth/field";
+import { MobileNumberField } from "@/components/auth/mobile-number-field";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { SelectField } from "@/components/ui/select-field";
-import { controlClass } from "@/components/ui/styles";
 import type { ProfileBatch, ProfileCampus } from "@/lib/student/profile-completion";
 import type { ProductCategory } from "@/lib/superadmin/product-validation";
-
-function MobileRow({
-  label,
-  prefix,
-  errors,
-}: {
-  label: string;
-  prefix: string;
-  errors?: string[];
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor="mobileNumber" className="text-sm font-medium">
-        {label}
-      </label>
-      <div className="flex items-center gap-3">
-        <span className="inline-flex h-11 items-center border border-ink/15 px-3 text-sm dark:border-paper/20" aria-hidden="true">
-          {prefix}
-        </span>
-        <input
-          id="mobileNumber"
-          name="mobileNumber"
-          type="tel"
-          inputMode="numeric"
-          autoComplete="tel"
-          required
-          aria-invalid={errors ? true : undefined}
-          aria-describedby={errors ? "mobileNumber-error" : undefined}
-          className={`min-w-0 flex-1 ${controlClass}`}
-        />
-      </div>
-      {errors ? (
-        <p id="mobileNumber-error" role="alert" className="text-sm text-amber-800 dark:text-amber-100">
-          {errors[0]}
-        </p>
-      ) : null}
-    </div>
-  );
-}
 
 export function ProfileCompletionForm({
   category,
@@ -66,7 +27,7 @@ export function ProfileCompletionForm({
   if (category === "GENERAL") {
     return (
       <form action={action} className="flex flex-col gap-5">
-        <MobileRow label="Mobile Number" prefix="+91" errors={errors?.mobileNumber} />
+        <MobileNumberField label="Mobile Number" errors={errors?.mobileNumber} />
         <Field id="githubUsername" name="githubUsername" label="GitHub Username" autoComplete="username" errors={errors?.githubUsername} />
         {state?.formError ? (
           <p role="alert" className="text-sm text-red-700 dark:text-red-400">
@@ -81,7 +42,7 @@ export function ProfileCompletionForm({
   if (category === "NON_NIAT") {
     return (
       <form action={action} className="flex flex-col gap-5">
-        <MobileRow label="Portal Linked Mobile Number" prefix="+91" errors={errors?.mobileNumber} />
+        <MobileNumberField label="Portal Linked Mobile Number" errors={errors?.mobileNumber} />
         <Field id="collegeName" name="collegeName" label="College Name" autoComplete="organization" errors={errors?.collegeName} />
         <Field id="githubUsername" name="githubUsername" label="GitHub Username" autoComplete="username" errors={errors?.githubUsername} />
         {state?.formError ? (
@@ -96,7 +57,7 @@ export function ProfileCompletionForm({
 
   return (
     <form action={action} className="flex flex-col gap-5">
-      <MobileRow label="Portal Linked Mobile Number" prefix="+91" errors={errors?.mobileNumber} />
+      <MobileNumberField label="Portal Linked Mobile Number" errors={errors?.mobileNumber} />
       <SelectField
         id="universityId"
         name="universityId"

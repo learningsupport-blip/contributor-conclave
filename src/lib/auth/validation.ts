@@ -25,13 +25,6 @@ export const universitySchema = z
   .min(1, { error: "Enter a university name." })
   .max(160, { error: "University name must be 160 characters or fewer." });
 
-const identifierSchema = (label: string) =>
-  z
-    .string()
-    .trim()
-    .min(1, { error: `Enter a ${label}.` })
-    .max(64, { error: `${label} must be 64 characters or fewer.` });
-
 export const mobileNumberSchema = z
   .string()
   .trim()
@@ -127,8 +120,10 @@ export const mentorRegistrationSchema = z
     firstName: nameSchema,
     lastName: nameSchema,
     email: emailSchema,
-    employeeId: identifierSchema("employee ID"),
-    githubUsername: githubUsernameSchema,
+    otp: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, { error: "Enter the 6-digit code from your email." }),
     password: passwordSchema,
     confirmPassword: z.string(),
   })

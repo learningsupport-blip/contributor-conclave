@@ -14,6 +14,7 @@ export function TextField({
   defaultValue,
   value,
   onChange,
+  onFocus,
   inputRef,
   describedBy,
   invalid = false,
@@ -30,6 +31,7 @@ export function TextField({
   defaultValue?: string;
   value?: string;
   onChange?: (value: string) => void;
+  onFocus?: () => void;
   inputRef?: Ref<HTMLInputElement>;
   describedBy?: string;
   invalid?: boolean;
@@ -55,6 +57,7 @@ export function TextField({
         readOnly={readOnly}
         {...(value === undefined ? { defaultValue } : { value })}
         onChange={onChange ? (event) => onChange(event.target.value) : undefined}
+        onFocus={onFocus}
         aria-invalid={messages.length > 0 || invalid ? true : undefined}
         aria-describedby={description.length > 0 ? description : undefined}
         className={controlClass}

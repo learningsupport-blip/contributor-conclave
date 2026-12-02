@@ -142,7 +142,7 @@ async function saveMentor(userId: string, input: MentorProfileEdit) {
   return saveIdentity(userId, input, async (tx) => {
     await tx.mentorProfile.update({
       where: { userId },
-      data: { employeeId: input.employeeId },
+      data: { employeeId: input.employeeId, mobileNumber: input.mobileNumber },
     });
     await saveGithub(tx, userId, input.githubUsername);
   });

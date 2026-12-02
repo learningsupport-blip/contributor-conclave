@@ -8,7 +8,8 @@ import { navForSignedInUser, showsWorkspaceSidebar } from "@/components/shell/wo
 import { buttonCorners, focusRing } from "@/components/ui/styles";
 import { getCurrentUser } from "@/lib/auth/session";
 import { readAuthorProfile } from "@/lib/site/author";
-import { profileCompletionAllows, studentProfileGate } from "@/lib/student/profile-completion";
+import { MENTOR_PROFILE_COMPLETION_PATH, mentorProfileGate } from "@/lib/mentor/profile-completion";
+import { PROFILE_COMPLETION_PATH, profileCompletionAllows, studentProfileGate } from "@/lib/student/profile-completion";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme/theme";
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
@@ -37,10 +38,17 @@ export default async function RootLayout({
 }) {
   const user = await getCurrentUser();
   const pathname = (await headers()).get("x-cc-path") ?? "";
-  const profileGate = user?.role === "STUDENT" ? await studentProfileGate(user.id) : null;
+  const completionPath =
+    user?.role === "MENTOR" ? MENTOR_PROFILE_COMPLETION_PATH : PROFILE_COMPLETION_PATH;
+  const profileGate =
+    user?.role === "STUDENT"
+      ? await studentProfileGate(user.id)
+      : user?.role === "MENTOR"
+        ? await mentorProfileGate(user.id)
+        : null;
   const profileLocked = Boolean(profileGate?.required && !profileGate.complete);
-  if (profileLocked && pathname && !profileCompletionAllows(pathname)) {
-    redirect("/student/profile-completion");
+  if (profileLocked && pathname && !profileCompletionAllows(pathname, completionPath)) {
+    redirect(completionPath);
   }
   const sidebarItems =
     profileLocked || !user || !showsWorkspaceSidebar(user.role, pathname, user.screens)

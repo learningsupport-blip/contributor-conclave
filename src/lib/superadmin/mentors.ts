@@ -65,7 +65,7 @@ function presentMentor(user: {
   createdAt: Date;
   githubAccount: { username: string } | null;
   mentorProfile: {
-    employeeId: string;
+    employeeId: string | null;
     approvalStatus: MentorApprovalStatus;
     kind: "GSOC" | "EXTERNAL_GSOC" | "EX_GSOC";
     organisationAssignments: { organisation: { id: string; name: string; approved: boolean } }[];

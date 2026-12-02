@@ -158,13 +158,15 @@ function ProfileEditor({
           <TextField id="profile-niat" name="niatId" label="NIAT ID" value={draft.niatId} onChange={(value) => update("niatId", value)} readOnly={!editing} errors={state?.fieldErrors?.niatId} />
           <TextField id="profile-university" name="universityName" label="University" value={draft.universityName} onChange={(value) => update("universityName", value)} readOnly={!editing} errors={state?.fieldErrors?.universityName} />
           <TextField id="profile-batch" name="batch" label="Batch" value={draft.batch} onChange={(value) => update("batch", value)} readOnly={!editing} errors={state?.fieldErrors?.batch} />
-          <IndiaMobileField
-            value={draft.mobileNumber}
-            readOnly={!editing}
-            onChange={(value) => update("mobileNumber", value)}
-            errors={state?.fieldErrors?.mobileNumber}
-          />
         </>
+      ) : null}
+      {values.showStudent || values.showMentor ? (
+        <IndiaMobileField
+          value={draft.mobileNumber}
+          readOnly={!editing}
+          onChange={(value) => update("mobileNumber", value)}
+          errors={state?.fieldErrors?.mobileNumber}
+        />
       ) : null}
       {values.showMentor ? (
         <TextField id="profile-employee" name="employeeId" label="Employee ID" required value={draft.employeeId} onChange={(value) => update("employeeId", value)} readOnly={!editing} errors={state?.fieldErrors?.employeeId} />

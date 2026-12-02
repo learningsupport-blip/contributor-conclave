@@ -93,7 +93,7 @@ export default async function AdminMentorsPage({
             id: mentor.id,
             name: mentor.name,
             email: mentor.email,
-            employee: mentor.employeeId,
+            employee: mentor.employeeId ?? "Not provided",
             approval: <StatusBadge tone={approvalState.tone}>{approvalState.label}</StatusBadge>,
             account: <StatusBadge tone={accountState.tone}>{accountState.label}</StatusBadge>,
             view: (

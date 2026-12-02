@@ -38,7 +38,7 @@ export default async function AdminMentorPage({
       <FactList
         facts={[
           { label: "Email", value: mentor.email },
-          { label: "Employee ID", value: mentor.employeeId },
+          { label: "Employee ID", value: mentor.employeeId ?? "Not provided" },
           { label: "GitHub", value: mentor.githubUsername ?? "None" },
           { label: "Approval", value: <StatusBadge tone={approval.tone}>{approval.label}</StatusBadge> },
           { label: "Account", value: <StatusBadge tone={account.tone}>{account.label}</StatusBadge> },

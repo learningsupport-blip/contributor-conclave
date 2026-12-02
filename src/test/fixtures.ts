@@ -14,6 +14,7 @@ export type FixtureUserInput = {
   profileId?: string;
   niatId?: string;
   employeeId?: string;
+  mobileNumber?: string | null;
   githubUsername?: string;
   approvalStatus?: MentorApprovalStatus;
   batch?: string;
@@ -262,6 +263,7 @@ export async function insertUser(input: FixtureUserInput) {
               create: {
                 id: input.profileId,
                 employeeId: input.employeeId ?? input.email,
+                mobileNumber: input.mobileNumber === undefined ? "+919876543210" : input.mobileNumber,
                 approvalStatus: input.approvalStatus ?? "PENDING",
               },
             }

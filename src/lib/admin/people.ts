@@ -36,7 +36,7 @@ export type MentorListItem = {
   profileId: string;
   name: string;
   email: string;
-  employeeId: string;
+  employeeId: string | null;
   approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
   deactivatedAt: Date | null;
 };

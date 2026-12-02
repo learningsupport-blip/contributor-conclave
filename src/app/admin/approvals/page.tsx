@@ -65,7 +65,7 @@ export default async function AdminApprovalsPage({
             </Link>
           ),
           email: mentor.email,
-          employee: mentor.employeeId,
+          employee: mentor.employeeId ?? "Not provided",
           decision: <MentorDecisionForm userId={mentor.id} returnTo="/admin/approvals" />,
         }))}
       />

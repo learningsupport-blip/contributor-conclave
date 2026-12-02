@@ -165,6 +165,16 @@ export async function registerMentor(
   input: MentorRegistration,
 ): Promise<AuthSuccess | AuthFailure> {
   try {
+    const code = await consumeSignupCode(input.email, input.otp);
+    if (!code.ok) {
+      return {
+        ok: false,
+        status: 400,
+        ...(code.fieldErrors ? { fieldErrors: code.fieldErrors } : {}),
+        ...(code.formError ? { formError: code.formError } : {}),
+      };
+    }
+
     const passwordHash = await hashPassword(input.password);
     const user = await db.$transaction(async (tx) => {
       const created = await tx.user.create({
@@ -181,14 +191,6 @@ export async function registerMentor(
       await tx.mentorProfile.create({
         data: {
           userId: created.id,
-          employeeId: input.employeeId,
-        },
-      });
-
-      await tx.gitHubAccount.create({
-        data: {
-          userId: created.id,
-          username: input.githubUsername,
         },
       });
 

@@ -53,7 +53,8 @@ export type MentorProfileView = {
   firstName: string;
   lastName: string;
   email: string;
-  employeeId: string;
+  employeeId: string | null;
+  mobileNumber: string | null;
   approvalStatus: MentorApprovalStatus;
   githubUsername: string | null;
 };
@@ -420,6 +421,7 @@ export async function getMentorProfile(actorId: string): Promise<MentorSuccess<M
     where: { id: actor.data.mentorId },
     select: {
       employeeId: true,
+      mobileNumber: true,
       approvalStatus: true,
       user: {
         select: {
@@ -443,6 +445,7 @@ export async function getMentorProfile(actorId: string): Promise<MentorSuccess<M
       lastName: profile.user.lastName,
       email: profile.user.email,
       employeeId: profile.employeeId,
+      mobileNumber: profile.mobileNumber,
       approvalStatus: profile.approvalStatus,
       githubUsername: profile.user.githubAccount?.username ?? null,
     },

@@ -14,6 +14,8 @@ const input = {
 describe("profile completion navigation", () => {
   it("keeps an unfinished student on the profile form", () => {
     expect(profileCompletionAllows("/student/profile-completion")).toBe(true);
+    expect(profileCompletionAllows("/mentor/profile-completion", "/mentor/profile-completion")).toBe(true);
+    expect(profileCompletionAllows("/mentor/profile", "/mentor/profile-completion")).toBe(false);
     expect(profileCompletionAllows("/auth/end")).toBe(true);
     expect(profileCompletionAllows("/student/overview")).toBe(false);
     expect(profileCompletionAllows("/student/profile")).toBe(false);

@@ -7,6 +7,7 @@ import { getCurrentUser, hasSessionCookie } from "@/lib/auth/session";
 import type { PublicUser } from "@/lib/auth/types";
 import { db } from "@/lib/db";
 import { firstScreenHref, grantsScreen, type ApplicationScreenId } from "@/lib/superadmin/screens";
+import { MENTOR_PROFILE_COMPLETION_PATH, mentorProfileGate } from "@/lib/mentor/profile-completion";
 import { PROFILE_COMPLETION_PATH, studentProfileGate } from "@/lib/student/profile-completion";
 
 export function homeForRole(role: Role): "/student/overview" | "/mentor" | "/admin" | "/superadmin" {
@@ -64,6 +65,13 @@ export async function landingPath(user: { id: string; role: Role }): Promise<str
     const gate = await studentProfileGate(user.id);
     if (gate.required && !gate.complete) {
       return PROFILE_COMPLETION_PATH;
+    }
+  }
+
+  if (user.role === "MENTOR") {
+    const gate = await mentorProfileGate(user.id);
+    if (gate.required && !gate.complete) {
+      return MENTOR_PROFILE_COMPLETION_PATH;
     }
   }
 

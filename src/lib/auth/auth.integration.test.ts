@@ -88,14 +88,15 @@ async function studentPayload(id = uniqueId()) {
   };
 }
 
-function mentorPayload(id = uniqueId()) {
+async function mentorPayload(id = uniqueId()) {
+  const email = `mentor-${id}@auth-test.example`;
+  await issueSignupCode(email);
   return {
     role: "MENTOR",
     firstName: "Grace",
     lastName: "Hopper",
-    email: `mentor-${id}@auth-test.example`,
-    employeeId: `emp-${id}`,
-    githubUsername: `mentor-${id}`,
+    email,
+    otp: TEST_SIGNUP_CODE,
     password,
     confirmPassword: password,
   };
@@ -197,7 +198,7 @@ describe("registration", () => {
   });
 
   it("creates a mentor account that stays signed out until approved", async () => {
-    const payload = mentorPayload();
+    const payload = await mentorPayload();
     const response = await register(post("http://localhost/api/auth/register", payload));
     const body = await response.json();
 
@@ -211,6 +212,9 @@ describe("registration", () => {
       where: { user: { email: payload.email } },
     });
     expect(profile.approvalStatus).toBe("PENDING");
+    expect(profile.employeeId).toBeNull();
+    expect(profile.mobileNumber).toBeNull();
+    await expect(db.gitHubAccount.findUnique({ where: { userId: profile.userId } })).resolves.toBeNull();
 
     const denied = await login(
       post("http://localhost/api/auth/login", { email: payload.email, password }),
@@ -237,7 +241,7 @@ describe("registration", () => {
     await expect(db.user.count({ where: { email: payload.email } })).resolves.toBe(0);
   });
 
-  it("rejects duplicate email, employee ID, and GitHub username", async () => {
+  it("rejects a duplicate email", async () => {
     const first = await studentPayload("dup");
     expect((await register(post("http://localhost/api/auth/register", first))).status).toBe(201);
     await issueSignupCode(first.email);
@@ -250,24 +254,6 @@ describe("registration", () => {
     );
     expect(sameEmail.status).toBe(409);
     expect((await sameEmail.json()).fieldErrors.email[0]).toMatch(/email/i);
-
-    const mentor = mentorPayload("mentor-dup");
-    expect((await register(post("http://localhost/api/auth/register", mentor))).status).toBe(201);
-    const sameEmployee = await register(
-      post("http://localhost/api/auth/register", {
-        ...mentorPayload("mentor-other"),
-        employeeId: mentor.employeeId,
-      }),
-    );
-    expect(sameEmployee.status).toBe(409);
-
-    const sameGithub = await register(
-      post("http://localhost/api/auth/register", {
-        ...mentorPayload("gh"),
-        githubUsername: mentor.githubUsername.toUpperCase(),
-      }),
-    );
-    expect(sameGithub.status).toBe(409);
   });
 
   it("links a student who answers no to the General product", async () => {
@@ -427,7 +413,7 @@ describe("role authorization", () => {
   });
 
   it("allows a mentor only through requireMentor", async () => {
-    const payload = mentorPayload();
+    const payload = await mentorPayload();
     await register(post("http://localhost/api/auth/register", payload));
     await db.mentorProfile.updateMany({
       where: { user: { email: payload.email } },

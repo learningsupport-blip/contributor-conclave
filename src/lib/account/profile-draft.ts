@@ -40,7 +40,7 @@ export function profileDraftKeys(flags: { showStudent: boolean; showMentor: bool
     keys.push("niatId", "universityName", "batch", "mobileNumber", "githubUsername");
   }
   if (flags.showMentor) {
-    keys.push("employeeId", "githubUsername");
+    keys.push("employeeId", "mobileNumber", "githubUsername");
   }
   return keys;
 }

@@ -1,16 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef, useState, type FormEvent } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 
 import { registerMentorAction } from "@/app/actions/auth";
 import { Field } from "@/components/auth/field";
+import { usePasswordFields } from "@/components/auth/password-fields";
+import { useSignupEmailCode } from "@/components/auth/signup-email-code";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { focusRing } from "@/components/ui/styles";
-import { passwordMatchStatus } from "@/lib/auth/password-match";
-
-const matchId = "mentor-password-match";
 
 const steps = [
   { title: "Account created", text: "Your mentor account is saved." },
@@ -72,20 +71,16 @@ function CreatedAccount() {
 
 export function MentorRegisterForm() {
   const [state, action, pending] = useActionState(registerMentorAction, undefined);
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const errors = state?.fieldErrors;
-  const match = passwordMatchStatus(password, confirmPassword);
-  const showMatch = password.length > 0 || confirmPassword.length > 0;
-  const confirmErrors =
-    match === "match" ? errors?.confirmPassword?.filter((error) => error !== "Passwords do not match.") : errors?.confirmPassword;
-
-  function confirmBeforeSubmit(event: FormEvent<HTMLFormElement>) {
-    if (match === "mismatch") {
-      event.preventDefault();
-      event.currentTarget.querySelector<HTMLInputElement>("#confirmPassword")?.focus();
-    }
-  }
+  const emailCode = useSignupEmailCode({
+    emailLabel: "NxtWave email",
+    emailErrors: errors?.email,
+    registrationOtpErrors: errors?.otp,
+  });
+  const passwords = usePasswordFields({ password: errors?.password, confirmPassword: errors?.confirmPassword });
+  const canRegister = emailCode.otpVerified && passwords.passwordReady && passwords.passwordsMatch;
 
   if (state?.notice) {
     return <CreatedAccount />;
@@ -102,9 +97,9 @@ export function MentorRegisterForm() {
           before you can sign in.
         </p>
         <ul className="flex flex-col gap-3 text-sm text-ink/80 dark:text-paper/80">
-          <li className="border-l-2 border-moss-500 px-3 py-1">Use your NxtWave email and employee ID.</li>
-          <li className="border-l-2 border-moss-500 px-3 py-1">Add the GitHub username you review from.</li>
+          <li className="border-l-2 border-moss-500 px-3 py-1">Confirm your NxtWave email with a code.</li>
           <li className="border-l-2 border-moss-500 px-3 py-1">Choose a password and confirm it before creating the account.</li>
+          <li className="border-l-2 border-moss-500 px-3 py-1">After approval, sign in and finish your employee ID, GitHub username, and mobile number.</li>
         </ul>
         <p className="text-sm">
           <Link className={`underline underline-offset-4 ${focusRing}`} href="/register/student">
@@ -119,70 +114,45 @@ export function MentorRegisterForm() {
       </section>
       <section className="w-full border border-ink/15 bg-paper p-6 dark:border-paper/15 dark:bg-ink sm:p-8">
         <h2 className="mb-6 text-lg font-semibold">Account details</h2>
-        <form action={action} onSubmit={confirmBeforeSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field id="firstName" name="firstName" label="First name" autoComplete="given-name" errors={errors?.firstName} />
-          <Field id="lastName" name="lastName" label="Last name" autoComplete="family-name" errors={errors?.lastName} />
-          <Field id="email" name="email" label="NxtWave email" type="email" autoComplete="email" errors={errors?.email} />
-          <Field id="employeeId" name="employeeId" label="Employee ID" autoComplete="off" errors={errors?.employeeId} />
-          <div className="sm:col-span-2">
-            <Field
-              id="githubUsername"
-              name="githubUsername"
-              label="GitHub username"
-              autoComplete="username"
-              errors={errors?.githubUsername}
-            />
-          </div>
+        <form
+          action={action}
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+          onSubmit={(event) => {
+            if (!passwords.passwordReady) {
+              event.preventDefault();
+              passwords.revealPasswordRules();
+            }
+          }}
+        >
           <Field
-            id="password"
-            name="password"
-            label="Password"
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={setPassword}
-            describedBy={showMatch ? matchId : undefined}
-            errors={errors?.password}
+            id="firstName"
+            name="firstName"
+            label="First name"
+            autoComplete="given-name"
+            value={firstName}
+            onChange={setFirstName}
+            errors={errors?.firstName}
           />
           <Field
-            id="confirmPassword"
-            name="confirmPassword"
-            label="Confirm password"
-            type="password"
-            autoComplete="new-password"
-            value={confirmPassword}
-            onChange={setConfirmPassword}
-            describedBy={showMatch ? matchId : undefined}
-            invalid={match === "mismatch"}
-            errors={confirmErrors}
+            id="lastName"
+            name="lastName"
+            label="Last name"
+            autoComplete="family-name"
+            value={lastName}
+            onChange={setLastName}
+            errors={errors?.lastName}
           />
-          {showMatch ? (
-            <p
-              id={matchId}
-              role="status"
-              aria-live="polite"
-              className={`border-l-2 px-3 py-2 text-sm sm:col-span-2 ${
-                match === "match"
-                  ? "border-moss-500 text-moss-800 dark:text-moss-200"
-                  : match === "mismatch"
-                    ? "border-amber-500 text-amber-800 dark:text-amber-100"
-                    : "border-ink/25 text-ink/70 dark:border-paper/30 dark:text-paper/70"
-              }`}
-            >
-              {match === "match"
-                ? "Passwords match."
-                : match === "mismatch"
-                  ? "Passwords do not match."
-                  : "Retype the password to check that it matches."}
-            </p>
-          ) : null}
+          <div className="flex flex-col gap-4 sm:col-span-2">{emailCode.fields}</div>
+          <div className="flex flex-col gap-4 sm:col-span-2">{passwords.fields}</div>
           {state?.formError ? (
             <p role="alert" className="text-sm text-red-700 sm:col-span-2 dark:text-red-400">
               {state.formError}
             </p>
           ) : null}
           <div className="sm:col-span-2">
-            <SubmitButton pending={pending}>Create mentor account</SubmitButton>
+            <SubmitButton pending={pending} disabled={!canRegister}>
+              Create mentor account
+            </SubmitButton>
           </div>
         </form>
       </section>

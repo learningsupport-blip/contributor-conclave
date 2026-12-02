@@ -245,7 +245,8 @@ model StudentProfile {
 model MentorProfile {
   id             String   @id @default(uuid()) @db.Uuid
   userId         String   @unique @map("user_id") @db.Uuid
-  employeeId     String               @unique @map("employee_id") @db.Citext
+  employeeId     String?              @unique @map("employee_id") @db.Citext
+  mobileNumber   String?              @map("mobile_number")
   approvalStatus MentorApprovalStatus @default(PENDING) @map("approval_status")
   kind           MentorKind           @default(GSOC)
   createdAt      DateTime             @default(now()) @map("created_at")

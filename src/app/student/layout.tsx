@@ -14,7 +14,7 @@ export default async function StudentLayout({
   const path = (await headers()).get("x-cc-path") ?? "";
   const gate = await studentProfileGate(user.id);
 
-  if (gate.required && !gate.complete && path !== PROFILE_COMPLETION_PATH) {
+  if (gate.required && !gate.complete && path.startsWith("/student") && path !== PROFILE_COMPLETION_PATH) {
     redirect(PROFILE_COMPLETION_PATH);
   }
   if ((!gate.required || gate.complete) && path === PROFILE_COMPLETION_PATH) {

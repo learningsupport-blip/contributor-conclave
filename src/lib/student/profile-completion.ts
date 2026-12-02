@@ -9,6 +9,16 @@ import type { ProductCategory } from "@/lib/superadmin/product-validation";
 
 export const PROFILE_COMPLETION_PATH = "/student/profile-completion";
 
+/** Routes a student may open before the profile form is finished. Logout stays available. */
+export function profileCompletionAllows(pathname: string): boolean {
+  return (
+    pathname === PROFILE_COMPLETION_PATH ||
+    pathname === "/login" ||
+    pathname === "/auth/end" ||
+    pathname.startsWith("/auth/")
+  );
+}
+
 export type ProfileCampus = { id: string; name: string; location: string };
 export type ProfileBatch = { id: string; year: string; universityId: string | null };
 

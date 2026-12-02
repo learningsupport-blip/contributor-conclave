@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { generalProfileSchema, nonNiatProfileSchema, profileCompletionSchema } from "@/lib/student/profile-completion-validation";
+import { profileCompletionAllows } from "@/lib/student/profile-completion";
 
 const input = {
   mobileNumber: "9876543210",
@@ -9,6 +10,16 @@ const input = {
   niatId: "NIAT-100",
   githubUsername: "OctoCat",
 };
+
+describe("profile completion navigation", () => {
+  it("keeps an unfinished student on the profile form", () => {
+    expect(profileCompletionAllows("/student/profile-completion")).toBe(true);
+    expect(profileCompletionAllows("/auth/end")).toBe(true);
+    expect(profileCompletionAllows("/student/overview")).toBe(false);
+    expect(profileCompletionAllows("/student/profile")).toBe(false);
+    expect(profileCompletionAllows("/")).toBe(false);
+  });
+});
 
 describe("profile completion validation", () => {
   it("stores a portal mobile number and a lowercase GitHub username", () => {

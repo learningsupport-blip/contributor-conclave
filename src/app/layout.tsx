@@ -8,9 +8,11 @@ import { navForSignedInUser, showsWorkspaceSidebar } from "@/components/shell/wo
 import { buttonCorners, focusRing } from "@/components/ui/styles";
 import { getCurrentUser } from "@/lib/auth/session";
 import { readAuthorProfile } from "@/lib/site/author";
+import { profileCompletionAllows, studentProfileGate } from "@/lib/student/profile-completion";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme/theme";
 import type { Metadata } from "next";
 import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { Geist } from "next/font/google";
 import "./globals.css";
@@ -35,8 +37,15 @@ export default async function RootLayout({
 }) {
   const user = await getCurrentUser();
   const pathname = (await headers()).get("x-cc-path") ?? "";
+  const profileGate = user?.role === "STUDENT" ? await studentProfileGate(user.id) : null;
+  const profileLocked = Boolean(profileGate?.required && !profileGate.complete);
+  if (profileLocked && pathname && !profileCompletionAllows(pathname)) {
+    redirect("/student/profile-completion");
+  }
   const sidebarItems =
-    user && showsWorkspaceSidebar(user.role, pathname, user.screens) ? navForSignedInUser(user.role, user.screens) : null;
+    profileLocked || !user || !showsWorkspaceSidebar(user.role, pathname, user.screens)
+      ? null
+      : navForSignedInUser(user.role, user.screens);
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
 
   return (
@@ -57,7 +66,7 @@ export default async function RootLayout({
           <RouteFocus />
         </Suspense>
         <RequestRecorder user={user} />
-        <Navbar user={user} theme={theme} items={sidebarItems} />
+        <Navbar user={user} theme={theme} items={sidebarItems} lockNavigation={profileLocked} />
         <div className="flex min-h-0 flex-1">
           {sidebarItems ? <Sidebar label="Account" items={sidebarItems} /> : null}
           <div id="content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">

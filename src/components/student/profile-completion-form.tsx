@@ -6,7 +6,7 @@ import { completeProfileAction, type ProfileCompletionFormState } from "@/app/ac
 import { Field } from "@/components/auth/field";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { SelectField } from "@/components/ui/select-field";
-import { buttonCorners, controlClass, focusRing } from "@/components/ui/styles";
+import { controlClass } from "@/components/ui/styles";
 import type { ProfileBatch, ProfileCampus } from "@/lib/student/profile-completion";
 import type { ProductCategory } from "@/lib/superadmin/product-validation";
 
@@ -39,12 +39,6 @@ function MobileRow({
           aria-describedby={errors ? "mobileNumber-error" : undefined}
           className={`min-w-0 flex-1 ${controlClass}`}
         />
-        <button
-          type="button"
-          className={`inline-flex h-11 shrink-0 items-center justify-center border border-ink/40 px-4 text-sm font-medium dark:border-paper/40 ${buttonCorners} ${focusRing}`}
-        >
-          Send OTP
-        </button>
       </div>
       {errors ? (
         <p id="mobileNumber-error" role="alert" className="text-sm text-amber-800 dark:text-amber-100">

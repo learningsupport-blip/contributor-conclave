@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 
 import { authenticate, registerMentor, registerStudent } from "@/lib/auth/accounts";
-import { sendSignupCode } from "@/lib/auth/signup-otp";
+import { sendSignupCode, verifySignupCode } from "@/lib/auth/signup-otp";
 import { landingPath } from "@/lib/auth/authorization";
 import { createSession, revokeCurrentSession } from "@/lib/auth/session";
 import { recordObservedRequest } from "@/lib/superadmin/request-log";
@@ -44,6 +44,29 @@ export async function sendSignupOtpAction(
     };
   }
   return { notice: "Code sent. It expires in 10 minutes." };
+}
+
+export async function verifySignupOtpAction(
+  _state: AuthFormState | undefined,
+  formData: FormData,
+): Promise<AuthFormState> {
+  const email = emailSchema.safeParse(formData.get("email"));
+  const code = String(formData.get("otp") ?? "").trim();
+  if (!email.success) {
+    return { fieldErrors: { email: ["Enter a valid email address."] } };
+  }
+  if (!/^\d{6}$/.test(code)) {
+    return { fieldErrors: { otp: ["Enter the 6-digit code from your email."] } };
+  }
+
+  const result = await verifySignupCode(email.data, code);
+  if (!result.ok) {
+    return {
+      ...(result.fieldErrors ? { fieldErrors: result.fieldErrors } : {}),
+      ...(result.formError ? { formError: result.formError } : {}),
+    };
+  }
+  return { notice: "OTP verified." };
 }
 
 export async function registerStudentAction(

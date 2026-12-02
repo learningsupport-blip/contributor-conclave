@@ -19,9 +19,12 @@ test("student registration creates an account and opens the student workspace", 
   await page.getByRole("button", { name: "Send OTP" }).click();
   await expect(page.getByRole("button", { name: "Sent OTP" })).toBeVisible();
   await page.getByLabel("Email code").fill(TEST_SIGNUP_CODE);
+  await page.getByRole("button", { name: "Verify" }).click();
+  await expect(page.getByText("OTP verified.")).toBeVisible();
   await page.getByRole("radio", { name: "No" }).check();
   await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
   await page.getByLabel("Confirm Password").fill(E2E_PASSWORD);
+  await expect(page.getByText("Passwords match.")).toBeVisible();
   await page.getByRole("button", { name: "Create Account" }).click();
 
   await expect(page).toHaveURL(/\/student\/profile-completion$/);

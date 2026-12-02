@@ -6,7 +6,13 @@ import { controlClass } from "@/components/ui/styles";
 
 const LENGTH = 6;
 
-export function OtpBoxes({ errors }: { errors?: string[] }) {
+export function OtpBoxes({
+  errors,
+  onChange,
+}: {
+  errors?: string[];
+  onChange?: (value: string) => void;
+}) {
   const [digits, setDigits] = useState<string[]>(() => Array.from({ length: LENGTH }, () => ""));
   const boxes = useRef<Array<HTMLInputElement | null>>([]);
   const messages = errors ?? [];
@@ -17,31 +23,34 @@ export function OtpBoxes({ errors }: { errors?: string[] }) {
     boxes.current[index]?.select();
   }
 
-  function apply(next: string[], focus: number) {
+  function commit(next: string[], focus?: number) {
     setDigits(next);
-    focusAt(Math.max(0, Math.min(focus, LENGTH - 1)));
+    onChange?.(next.join(""));
+    if (focus !== undefined) {
+      focusAt(focus);
+    }
   }
 
-  function onChange(index: number, raw: string) {
+  function onChangeDigit(index: number, raw: string) {
     const chars = raw.replace(/\D/g, "");
     if (!chars) {
       const next = [...digits];
       next[index] = "";
-      setDigits(next);
+      commit(next);
       return;
     }
     const next = [...digits];
     for (let offset = 0; offset < chars.length && index + offset < LENGTH; offset += 1) {
       next[index + offset] = chars[offset] ?? "";
     }
-    apply(next, index + chars.length >= LENGTH ? LENGTH - 1 : index + chars.length);
+    commit(next, index + chars.length >= LENGTH ? LENGTH - 1 : index + chars.length);
   }
 
   function onKeyDown(index: number, key: string) {
     if (key === "Backspace" && digits[index] === "" && index > 0) {
       const next = [...digits];
       next[index - 1] = "";
-      apply(next, index - 1);
+      commit(next, index - 1);
     }
     if (key === "ArrowLeft" && index > 0) {
       focusAt(index - 1);
@@ -57,7 +66,7 @@ export function OtpBoxes({ errors }: { errors?: string[] }) {
       return;
     }
     const next = Array.from({ length: LENGTH }, (_, index) => chars[index] ?? "");
-    apply(next, Math.min(chars.length, LENGTH) - 1);
+    commit(next, Math.min(chars.length, LENGTH) - 1);
   }
 
   return (
@@ -80,7 +89,7 @@ export function OtpBoxes({ errors }: { errors?: string[] }) {
             aria-invalid={messages.length > 0 ? true : undefined}
             maxLength={index === 0 ? LENGTH : 1}
             required
-            onChange={(event) => onChange(index, event.target.value)}
+            onChange={(event) => onChangeDigit(index, event.target.value)}
             onKeyDown={(event) => onKeyDown(index, event.key)}
             onPaste={(event) => {
               event.preventDefault();

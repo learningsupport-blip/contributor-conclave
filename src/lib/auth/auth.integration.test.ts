@@ -18,6 +18,7 @@ import { clearStaleSession } from "@/lib/auth/session";
 import { resetAuthThrottle } from "@/lib/auth/throttle";
 import { ForbiddenError, UnauthorizedError } from "@/lib/auth/errors";
 import { signupCodeHash } from "@/lib/auth/signup-code";
+import { verifySignupCode } from "@/lib/auth/signup-otp";
 import { TEST_SIGNUP_CODE } from "@/test/constants";
 import { insertUser } from "@/test/fixtures";
 
@@ -184,6 +185,15 @@ describe("registration", () => {
       where: { userId: saved.id },
     });
     expect(session.tokenHash).not.toBe(cookie?.value);
+  });
+
+  it("checks a sign-up code without using it, then registration uses it", async () => {
+    const payload = await studentPayload("checked");
+    const verified = await verifySignupCode(payload.email, payload.otp);
+    expect(verified.ok).toBe(true);
+
+    const response = await register(post("http://localhost/api/auth/register", payload));
+    expect(response.status).toBe(201);
   });
 
   it("creates a mentor account that stays signed out until approved", async () => {

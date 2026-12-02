@@ -74,7 +74,34 @@ export async function sendSignupCode(email: string): Promise<{ ok: true } | Sign
   return { ok: true };
 }
 
+export async function verifySignupCode(email: string, code: string): Promise<{ ok: true } | SignupOtpFailure> {
+  const checked = await matchSignupCode(email, code);
+  if (!checked.ok) {
+    return checked;
+  }
+  return { ok: true };
+}
+
 export async function consumeSignupCode(email: string, code: string): Promise<{ ok: true } | SignupOtpFailure> {
+  const checked = await matchSignupCode(email, code);
+  if (!checked.ok) {
+    return checked;
+  }
+
+  const consumed = await db.signupEmailCode.updateMany({
+    where: { id: checked.id, consumedAt: null },
+    data: { consumedAt: new Date() },
+  });
+  if (consumed.count !== 1) {
+    return { ok: false, fieldErrors: { otp: ["That code has already been used."] } };
+  }
+  return { ok: true };
+}
+
+async function matchSignupCode(
+  email: string,
+  code: string,
+): Promise<{ ok: true; id: string } | SignupOtpFailure> {
   const pepper = process.env.OTP_PEPPER?.trim() ?? "";
   if (!pepper) {
     return { ok: false, formError: "Email codes are not configured yet." };
@@ -108,12 +135,5 @@ export async function consumeSignupCode(email: string, code: string): Promise<{ 
     return { ok: false, fieldErrors: { otp: ["That code does not match."] } };
   }
 
-  const consumed = await db.signupEmailCode.updateMany({
-    where: { id: row.id, consumedAt: null },
-    data: { consumedAt: new Date() },
-  });
-  if (consumed.count !== 1) {
-    return { ok: false, fieldErrors: { otp: ["That code has already been used."] } };
-  }
-  return { ok: true };
+  return { ok: true, id: row.id };
 }

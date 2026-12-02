@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState, type MouseEvent } from "react";
 
 import { registerStudentAction, sendSignupOtpAction } from "@/app/actions/auth";
 import { Field } from "@/components/auth/field";
@@ -23,6 +23,15 @@ export function StudentRegisterForm({
     setCodeSent(true);
   }
 
+  function sendCode(event: MouseEvent<HTMLButtonElement>) {
+    const form = event.currentTarget.form;
+    const data = new FormData();
+    data.set("email", form ? String(new FormData(form).get("email") ?? "") : "");
+    startTransition(() => {
+      sendOtp(data);
+    });
+  }
+
   return (
     <form action={action} className="flex flex-col gap-5">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -34,9 +43,8 @@ export function StudentRegisterForm({
           <Field id="email" name="email" label="Email" type="email" autoComplete="email" errors={errors?.email} />
         </div>
         <button
-          type="submit"
-          formAction={sendOtp}
-          formNoValidate
+          type="button"
+          onClick={sendCode}
           disabled={otpPending}
           className={`inline-flex h-11 shrink-0 items-center justify-center border border-ink/40 px-4 text-sm font-medium disabled:opacity-60 dark:border-paper/40 ${buttonCorners} ${focusRing}`}
         >

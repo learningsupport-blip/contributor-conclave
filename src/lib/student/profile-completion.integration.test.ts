@@ -82,7 +82,7 @@ describe("NIAT profile completion", () => {
     const rejectedCampus = await completeStudentProfile(
       studentId,
       {
-        mobileNumber: "+923001234567",
+        mobileNumber: "+919876543210",
         universityId: otherCampusId,
         batchId,
         niatId: `NIAT-${studentId.slice(0, 8)}`,
@@ -95,7 +95,7 @@ describe("NIAT profile completion", () => {
     const rejectedBatch = await completeStudentProfile(
       studentId,
       {
-        mobileNumber: "+923001234567",
+        mobileNumber: "+919876543210",
         universityId: campusId,
         batchId: otherBatchId,
         niatId: `NIAT-${studentId.slice(0, 8)}`,
@@ -108,7 +108,7 @@ describe("NIAT profile completion", () => {
     const rejectedGithub = await completeStudentProfile(
       studentId,
       {
-        mobileNumber: "+923001234567",
+        mobileNumber: "+919876543210",
         universityId: campusId,
         batchId,
         niatId: `NIAT-${studentId.slice(0, 8)}`,
@@ -124,7 +124,7 @@ describe("NIAT profile completion", () => {
     const saved = await completeStudentProfile(
       studentId,
       {
-        mobileNumber: "+923001234567",
+        mobileNumber: "+919876543210",
         universityId: campusId,
         batchId,
         niatId: `NIAT-${studentId.slice(0, 8)}`,
@@ -139,7 +139,7 @@ describe("NIAT profile completion", () => {
       universityId: campusId,
       batchId,
       niatId: `NIAT-${studentId.slice(0, 8)}`,
-      mobileNumber: "+923001234567",
+      mobileNumber: "+919876543210",
     });
     await expect(db.gitHubAccount.findUnique({ where: { userId: studentId } })).resolves.toMatchObject({
       username: `pc-${studentId.slice(0, 8)}`,

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { generalProfileSchema, nonNiatProfileSchema, profileCompletionSchema } from "@/lib/student/profile-completion-validation";
 
 const input = {
-  mobileNumber: "3001234567",
+  mobileNumber: "9876543210",
   universityId: "00000000-0000-4000-8000-000000000101",
   batchId: "00000000-0000-4000-8000-000000000102",
   niatId: "NIAT-100",
@@ -15,7 +15,7 @@ describe("profile completion validation", () => {
     const parsed = profileCompletionSchema.safeParse(input);
     expect(parsed.success).toBe(true);
     if (parsed.success) {
-      expect(parsed.data.mobileNumber).toBe("+923001234567");
+      expect(parsed.data.mobileNumber).toBe("+919876543210");
       expect(parsed.data.githubUsername).toBe("octocat");
     }
     expect(profileCompletionSchema.safeParse({ ...input, mobileNumber: "12345" }).success).toBe(false);

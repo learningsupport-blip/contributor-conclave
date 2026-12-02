@@ -16,6 +16,8 @@ test("student registration creates an account and opens the student workspace", 
   await page.getByLabel("First Name").fill("Regina");
   await page.getByLabel("Last Name").fill("Student");
   await page.getByLabel("Email").fill("registered-student@e2e.test");
+  await page.getByRole("button", { name: "Send OTP" }).click();
+  await expect(page.getByRole("button", { name: "Sent OTP" })).toBeVisible();
   await page.getByLabel("Email code").fill(TEST_SIGNUP_CODE);
   await page.getByRole("radio", { name: "No" }).check();
   await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);

@@ -17,7 +17,11 @@ export function StudentRegisterForm({
   const [state, action, pending] = useActionState(registerStudentAction, undefined);
   const [otpState, sendOtp, otpPending] = useActionState(sendSignupOtpAction, undefined);
   const [associated, setAssociated] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
   const errors = state?.fieldErrors;
+  if (otpState?.notice && !codeSent) {
+    setCodeSent(true);
+  }
 
   return (
     <form action={action} className="flex flex-col gap-5">
@@ -36,10 +40,15 @@ export function StudentRegisterForm({
           disabled={otpPending}
           className={`inline-flex h-11 shrink-0 items-center justify-center border border-ink/40 px-4 text-sm font-medium disabled:opacity-60 dark:border-paper/40 ${buttonCorners} ${focusRing}`}
         >
-          {otpPending ? "Sending…" : "Send OTP"}
+          {otpPending ? "Sending…" : codeSent ? "Sent OTP" : "Send OTP"}
         </button>
       </div>
-      <OtpBoxes errors={errors?.otp} />
+      {codeSent ? <OtpBoxes errors={errors?.otp} /> : null}
+      {!codeSent && errors?.otp ? (
+        <p role="alert" className="text-sm text-amber-800 dark:text-amber-100">
+          {errors.otp[0]}
+        </p>
+      ) : null}
       {otpState?.formError ? (
         <p role="alert" className="text-sm text-red-700 dark:text-red-400">
           {otpState.formError}

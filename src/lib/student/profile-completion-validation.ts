@@ -2,19 +2,14 @@ import { z } from "zod";
 
 import { githubUsernameSchema } from "@/lib/auth/validation";
 
-function mobileSchema(prefix: "+91" | "+92") {
-  return z
-    .string()
-    .trim()
-    .regex(/^\d{10}$/, { error: "Enter a 10-digit mobile number." })
-    .transform((digits) => `${prefix}${digits}`);
-}
-
-export const portalMobileSchema = mobileSchema("+92");
-export const indiaMobileSchema = mobileSchema("+91");
+export const indiaMobileSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{10}$/, { error: "Enter a 10-digit mobile number." })
+  .transform((digits) => `+91${digits}`);
 
 export const profileCompletionSchema = z.object({
-  mobileNumber: portalMobileSchema,
+  mobileNumber: indiaMobileSchema,
   universityId: z.uuid({ error: "Choose a NIAT campus." }),
   batchId: z.uuid({ error: "Choose a batch." }),
   niatId: z

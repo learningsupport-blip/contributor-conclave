@@ -102,7 +102,7 @@ export function ProfileCompletionForm({
 
   return (
     <form action={action} className="flex flex-col gap-5">
-      <MobileRow label="Portal Linked Mobile Number" prefix="+92" errors={errors?.mobileNumber} />
+      <MobileRow label="Portal Linked Mobile Number" prefix="+91" errors={errors?.mobileNumber} />
       <SelectField
         id="universityId"
         name="universityId"

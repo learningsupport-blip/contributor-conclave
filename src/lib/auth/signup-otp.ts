@@ -10,6 +10,7 @@ import {
   signupCodeMatches,
   signupCodeStatus,
 } from "@/lib/auth/signup-code";
+import { TEST_SIGNUP_CODE } from "@/test/constants";
 
 export type SignupOtpFailure = {
   ok: false;
@@ -37,24 +38,26 @@ export async function sendSignupCode(email: string): Promise<{ ok: true } | Sign
     return { ok: false, formError: "Wait a minute before sending another code." };
   }
 
-  const code = newSignupCode();
+  const code = process.env.E2E_GITHUB_FIXTURE === "1" ? TEST_SIGNUP_CODE : newSignupCode();
   const codeHash = signupCodeHash(email, code, pepper);
   if (!codeHash) {
     return { ok: false, formError: "Email codes are not configured yet." };
   }
 
-  const sent = await sendSmtpEmail({
-    to: email,
-    subject: "Your Contributor Conclave sign-up code",
-    text: `Your sign-up code is ${code}. It expires in 10 minutes. If you did not ask for this, you can ignore the email.`,
-  });
-  if (!sent.ok) {
-    return {
-      ok: false,
-      formError: sent.unconfigured
-        ? "Email codes are not configured yet."
-        : "The code could not be sent. Try again in a minute.",
-    };
+  if (process.env.E2E_GITHUB_FIXTURE !== "1") {
+    const sent = await sendSmtpEmail({
+      to: email,
+      subject: "Your Contributor Conclave sign-up code",
+      text: `Your sign-up code is ${code}. It expires in 10 minutes. If you did not ask for this, you can ignore the email.`,
+    });
+    if (!sent.ok) {
+      return {
+        ok: false,
+        formError: sent.unconfigured
+          ? "Email codes are not configured yet."
+          : "The code could not be sent. Try again in a minute.",
+      };
+    }
   }
 
   await db.signupEmailCode.updateMany({

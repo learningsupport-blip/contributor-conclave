@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import type { AdminError, AdminSuccess } from "@/lib/admin/access";
 import { adminInvalid, requireSuperAdminActor } from "@/lib/superadmin/access";
 import { db } from "@/lib/db";
@@ -5,6 +7,7 @@ import { logError } from "@/lib/log";
 import type { GitHubResult, ValidatedPullRequest } from "@/lib/github/types";
 import { github as defaultGitHub } from "@/lib/github/service";
 import {
+  loadProgramMentorPullRequests,
   loadRaisedPullRequestRows,
   refreshRaisedPullRequest,
   type RaisedPullRequestView,
@@ -20,13 +23,20 @@ type PullRequestCheck = {
 export async function listRaisedPullRequests(
   actorId: string,
   pullRequests: PullRequestCheck = defaultGitHub,
+  programId?: string,
 ): Promise<AdminSuccess<SuperadminRaisedPullRequest[]> | AdminError> {
   const actor = await requireSuperAdminActor(actorId, "prs");
   if (!actor.ok) {
     return actor;
   }
+  if (programId !== undefined && !z.uuid().safeParse(programId).success) {
+    return adminInvalid("Program not found.");
+  }
 
-  return { ok: true, data: await loadRaisedPullRequestRows(pullRequests) };
+  return {
+    ok: true,
+    data: programId ? await loadProgramMentorPullRequests(programId, pullRequests) : await loadRaisedPullRequestRows(pullRequests),
+  };
 }
 
 export async function refreshRaisedPullRequestDetails(

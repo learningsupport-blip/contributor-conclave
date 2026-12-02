@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { GitHubPullRequestDetails, GitHubResult, ValidatedPullRequest } from "@/lib/github/types";
 import { db } from "@/lib/db";
+import { enrollMentorInProgram } from "@/lib/mentor/program-enrollment";
 import { listMentorRaisedPullRequests, submitMentorRaisedPullRequest } from "@/lib/mentor/raised-pull-requests";
 import { assignMentorOrganisation } from "@/lib/superadmin/mentors";
 import { listRaisedPullRequests, scoreRaisedPullRequest } from "@/lib/superadmin/raised-pull-requests";
@@ -193,5 +194,31 @@ describe("mentor raised pull requests", () => {
         note: "Clear change",
       });
     }
+
+    const program = await db.program.create({
+      data: {
+        name: `Raised PR ${randomUUID()}`,
+        startsOn: new Date("2026-12-01"),
+        endsOn: new Date("2027-04-30"),
+        createdById: superadminId,
+        organisations: { create: { organisationId } },
+      },
+      select: { id: true },
+    });
+    const elsewhere = await db.program.create({
+      data: {
+        name: `Raised PR other ${randomUUID()}`,
+        startsOn: new Date("2026-12-01"),
+        endsOn: new Date("2027-04-30"),
+        createdById: superadminId,
+        organisations: { create: { organisationId: otherOrganisationId } },
+      },
+      select: { id: true },
+    });
+    expect((await enrollMentorInProgram(mentorId, program.id, [], true)).ok).toBe(true);
+    const forProgram = await listRaisedPullRequests(superadminId, checker, program.id);
+    const forOther = await listRaisedPullRequests(superadminId, checker, elsewhere.id);
+    expect(forProgram.ok && forProgram.data.some((row) => row.url === pullUrl)).toBe(true);
+    expect(forOther.ok && forOther.data).toEqual([]);
   });
 });

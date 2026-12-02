@@ -29,7 +29,7 @@ export default async function MentorPullRequestManagementPage({ params }: { para
     );
   }
 
-  const submissions = await listRaisedPullRequests(actor.id);
+  const submissions = await listRaisedPullRequests(actor.id, undefined, program.data.id);
 
   return (
     <main className="flex flex-col gap-6">
@@ -40,7 +40,7 @@ export default async function MentorPullRequestManagementPage({ params }: { para
       </p>
       <PageHeader
         title="Mentor PR Management"
-        description="Every pull request a mentor has raised. Refresh the GitHub details, then score clarity, scope, evidence, and outcome. Each metric is out of 10, and the shown score is their average."
+        description="Pre Month Prep submissions and pull requests mentors raised for this program. Refresh the GitHub details, then score clarity, scope, evidence, and outcome. Each metric is out of 10, and the shown score is their average."
       />
       {!submissions.ok ? (
         <ErrorState title="Pull requests unavailable" message={submissions.message} />

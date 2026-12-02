@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import type { GitHubResult, ValidatedPullRequest } from "@/lib/github/types";
 import { enrollMentorInProgram } from "@/lib/mentor/program-enrollment";
+import { listRaisedPullRequests } from "@/lib/superadmin/raised-pull-requests";
 import { getMentorPrep, getStudentPrep, submitPrepPullRequest } from "@/lib/prep/submissions";
 import { enrollInProgram, saveOrganisationChoices } from "@/lib/student/program-enrollment";
 import { getEnrolledProgram } from "@/lib/student/programs";
@@ -159,6 +160,12 @@ describe("pre month prep", () => {
     );
     expect(mentorPull.ok).toBe(true);
     expect((await getMentorPrep(mentorId, program.data.id))?.qualified).toBe(true);
+    const managed = await listRaisedPullRequests(superadminId, { validatePullRequestUrl: pull("2026-11-20T00:00:00.000Z", "prep-mentor", 4) }, program.data.id);
+    expect(managed.ok).toBe(true);
+    if (managed.ok) {
+      expect(managed.data.some((row) => row.url.endsWith("/pull/4") && row.mentorName === "Prep Mentor")).toBe(true);
+      expect(managed.data.some((row) => row.url.endsWith("/pull/1"))).toBe(false);
+    }
     expect((await getStudentPrep(studentId, program.data.id))?.submitted).toBe(1);
   });
 });

@@ -293,23 +293,123 @@ export async function submitMentorRaisedPullRequest(
   }
 }
 
+const mentorNameSelect = { user: { select: { firstName: true, lastName: true } } } as const;
+
+function mentorName(mentor: { user: { firstName: string; lastName: string } }): string {
+  return `${mentor.user.firstName} ${mentor.user.lastName}`;
+}
+
+function pullNumber(url: string): number {
+  const match = /\/pull\/(\d+)\/?$/.exec(url);
+  return match ? Number(match[1]) : 0;
+}
+
+async function refreshedRow(row: StoredRow, pullRequests: PullRequestCheck): Promise<StoredRow> {
+  try {
+    return await refreshRow(row, pullRequests);
+  } catch (error) {
+    logError("raised_pull_request_refresh_failed", { name: error instanceof Error ? error.name : "Error" });
+    return row;
+  }
+}
+
 export async function loadRaisedPullRequestRows(pullRequests: PullRequestCheck = defaultGitHub) {
   const rows = await db.mentorRaisedPullRequest.findMany({
     orderBy: { createdAt: "desc" },
     select: {
       ...rowSelect,
-      mentor: { select: { user: { select: { firstName: true, lastName: true } } } },
+      mentor: { select: mentorNameSelect },
     },
   });
   return Promise.all(
-    rows.map(async (row) => {
-      const refreshed = await refreshRow(row, pullRequests);
-      return {
-        ...toView(refreshed),
-        mentorName: `${row.mentor.user.firstName} ${row.mentor.user.lastName}`,
-      };
-    }),
+    rows.map(async (row) => ({
+      ...toView(await refreshedRow(row, pullRequests)),
+      mentorName: mentorName(row.mentor),
+    })),
   );
+}
+
+/** Pull requests a mentor submitted for one program: Pre Month Prep, and raised pull requests for an organisation linked to that program. */
+export async function loadProgramMentorPullRequests(programId: string, pullRequests: PullRequestCheck = defaultGitHub) {
+  const [raisedRows, prepRows] = await Promise.all([
+    db.mentorRaisedPullRequest.findMany({
+      where: {
+        organisation: { programs: { some: { programId } } },
+        mentor: { programEnrollments: { some: { programId } } },
+      },
+      orderBy: { createdAt: "desc" },
+      select: {
+        ...rowSelect,
+        createdAt: true,
+        mentor: { select: mentorNameSelect },
+      },
+    }),
+    db.prepSubmission.findMany({
+      where: { programId, mentorId: { not: null } },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        githubPrUrl: true,
+        repository: true,
+        organisationId: true,
+        raisedOn: true,
+        mergedAt: true,
+        createdAt: true,
+        organisation: { select: { name: true } },
+        mentor: { select: mentorNameSelect },
+      },
+    }),
+  ]);
+
+  const raised = await Promise.all(
+    raisedRows.map(async (row) => ({
+      createdAt: row.createdAt,
+      view: {
+        ...toView(await refreshedRow(row, pullRequests)),
+        mentorName: mentorName(row.mentor),
+      },
+    })),
+  );
+  const seen = new Set(raised.map((row) => row.view.url));
+  const prep = prepRows.flatMap((row) => {
+    if (!row.mentor || seen.has(row.githubPrUrl)) {
+      return [];
+    }
+    const number = pullNumber(row.githubPrUrl);
+    return [
+      {
+        createdAt: row.createdAt,
+        view: {
+          id: row.id,
+          organisationId: row.organisationId,
+          organisationName: row.organisation.name,
+          title: number > 0 ? `${row.repository}#${number}` : row.repository,
+          url: row.githubPrUrl,
+          repository: row.repository,
+          number,
+          status: row.mergedAt ? ("Merged" as const) : ("Open" as const),
+          authorLogin: "",
+          body: "",
+          additions: null,
+          deletions: null,
+          changedFiles: null,
+          commits: null,
+          fetchedAt: row.raisedOn.toISOString(),
+          clarity: null,
+          scope: null,
+          evidence: null,
+          outcome: null,
+          note: "",
+          overall: null,
+          mentorName: mentorName(row.mentor),
+        },
+      },
+    ];
+  });
+
+  return [...raised, ...prep]
+    .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime())
+    .map((row) => row.view);
 }
 
 export async function refreshRaisedPullRequest(

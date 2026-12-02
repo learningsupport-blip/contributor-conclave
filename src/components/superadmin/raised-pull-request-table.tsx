@@ -27,7 +27,7 @@ export function RaisedPullRequestTable({ submissions }: { submissions: Superadmi
       <DataTable
         caption="Mentor raised pull requests"
         emptyTitle="No pull requests"
-        emptyDescription="Pull requests submitted by mentors appear here for scoring."
+        emptyDescription="Pre Month Prep submissions and pull requests mentors raise for this program appear here for scoring."
         columns={[
           { key: "mentor", header: "Mentor" },
           { key: "organisation", header: "Organisation" },

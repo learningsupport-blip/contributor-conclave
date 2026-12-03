@@ -81,12 +81,15 @@ export async function submitStudentPullRequest(
     );
   }
 
-  const techStack = await db.techStack.findUnique({
-    where: { id: input.techStackId },
-    select: { id: true },
-  });
-  if (!techStack) {
-    return fieldError("techStackId", "Choose a tech stack.");
+  const techStackId = input.techStackId?.trim() ?? "";
+  if (techStackId) {
+    const techStack = await db.techStack.findUnique({
+      where: { id: techStackId },
+      select: { id: true },
+    });
+    if (!techStack) {
+      return fieldError("techStackId", "Choose a tech stack.");
+    }
   }
 
   const existing = await db.pRSubmission.findUnique({
@@ -126,7 +129,7 @@ export async function submitStudentPullRequest(
           studentId: profile.id,
           githubPrUrl: canonical.url,
           repository: canonical.repository,
-          techStackId: techStack.id,
+          ...(techStackId ? { techStackId } : {}),
           status: "PENDING",
         },
         select: { id: true },

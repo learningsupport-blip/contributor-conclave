@@ -90,7 +90,7 @@ function toPullRequest(submission: {
   status: PRSubmissionStatus;
   reviewState: ReviewState;
   submittedAt: Date;
-  techStack: { name: string };
+  techStack: { name: string } | null;
   student: { userId: string; user: { firstName: string; lastName: string } };
 }): AssignedPullRequest {
   return {
@@ -99,7 +99,7 @@ function toPullRequest(submission: {
     studentName: studentName(submission.student.user),
     repository: submission.repository,
     githubPrUrl: submission.githubPrUrl,
-    techStack: submission.techStack.name,
+    techStack: submission.techStack?.name ?? "",
     submittedAt: submission.submittedAt,
     status: submission.status,
     reviewState: submission.reviewState,

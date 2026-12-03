@@ -24,10 +24,10 @@ import {
   updateBatch,
   updateUniversity,
 } from "@/lib/superadmin/catalog";
-import { gsocApprovalInput, listedOrganisations } from "@/lib/superadmin/gsoc-catalog";
+import { gsocApprovalInput, listedOrganisations, resourceCatalog } from "@/lib/superadmin/gsoc-catalog";
 import { listGsocOrganisations } from "@/lib/superadmin/gsoc-source";
-import { organisationSchema } from "@/lib/superadmin/organisation-validation";
-import { approveOrganisation, approveOrganisations, createOrganisation, disapproveOrganisation, disapproveOrganisations, listOrganisations } from "@/lib/superadmin/organisations";
+import { customOrganisationSchema, organisationSchema } from "@/lib/superadmin/organisation-validation";
+import { approveOrganisation, approveOrganisations, createCustomOrganisation, createOrganisation, deleteCustomOrganisation, disapproveOrganisation, disapproveOrganisations, listStoredOrganisations, updateCustomOrganisation } from "@/lib/superadmin/organisations";
 import { projectSchema } from "@/lib/superadmin/project-validation";
 import { createProject } from "@/lib/superadmin/projects";
 import { approveMentor, deleteMentor, setMentorActive } from "@/lib/superadmin/mentors";
@@ -41,6 +41,7 @@ import {
   refreshRaisedPullRequestDetails,
   scoreRaisedPullRequest,
 } from "@/lib/superadmin/raised-pull-requests";
+import { scoreStudentPullRequest } from "@/lib/superadmin/student-pull-requests";
 import { changeUserRole, isAssignableRole, setManagedAccountActive } from "@/lib/superadmin/users";
 
 export type SuperAdminFormState = { formError?: string };
@@ -154,19 +155,129 @@ export async function createOrganisationAction(
   return { created: true };
 }
 
+export async function createCustomOrganisationAction(
+  _state: OrganisationFormState | undefined,
+  formData: FormData,
+): Promise<OrganisationFormState> {
+  const actor = await actorFor("resources");
+  const startedAt = Date.now();
+  const parsed = customOrganisationSchema.safeParse({
+    name: text(formData, "name"),
+    repositoryUrl: text(formData, "repositoryUrl"),
+  });
+  if (!parsed.success) {
+    return { fieldErrors: toFieldErrors(parsed.error) };
+  }
+
+  const catalog = await listGsocOrganisations();
+  if (
+    catalog.ok &&
+    catalog.data.organisations.some((organisation) => organisation.name.toLowerCase() === parsed.data.name.toLowerCase())
+  ) {
+    return { fieldErrors: { name: ["That organisation is already in the resource list."] } };
+  }
+
+  const result = await createCustomOrganisation(actor.id, parsed.data);
+  await recordObservedRequest({
+    path: "/superadmin/resources",
+    method: "POST",
+    startedAt,
+    statusCode: result.ok ? 200 : 400,
+    user: actor,
+    operation: result.ok ? "Created a custom organisation" : "Custom organisation create failed",
+    area: "OTHER",
+  });
+  if (!result.ok) {
+    return result.fieldErrors ? { fieldErrors: result.fieldErrors, formError: result.message } : { formError: result.message };
+  }
+
+  revalidatePath("/superadmin/resources");
+  return { created: true };
+}
+
+export async function updateCustomOrganisationAction(
+  _state: OrganisationFormState | undefined,
+  formData: FormData,
+): Promise<OrganisationFormState> {
+  const actor = await actorFor("resources");
+  const startedAt = Date.now();
+  const parsed = customOrganisationSchema.safeParse({
+    name: text(formData, "name"),
+    repositoryUrl: text(formData, "repositoryUrl"),
+  });
+  if (!parsed.success) {
+    return { fieldErrors: toFieldErrors(parsed.error) };
+  }
+
+  const catalog = await listGsocOrganisations();
+  if (
+    catalog.ok &&
+    catalog.data.organisations.some((organisation) => organisation.name.toLowerCase() === parsed.data.name.toLowerCase())
+  ) {
+    return { fieldErrors: { name: ["That organisation is already in the resource list."] } };
+  }
+
+  const result = await updateCustomOrganisation(actor.id, text(formData, "organisationId"), parsed.data);
+  await recordObservedRequest({
+    path: "/superadmin/resources",
+    method: "POST",
+    startedAt,
+    statusCode: result.ok ? 200 : 400,
+    user: actor,
+    operation: result.ok ? "Updated a custom organisation" : "Custom organisation update failed",
+    area: "OTHER",
+  });
+  if (!result.ok) {
+    return result.fieldErrors ? { fieldErrors: result.fieldErrors, formError: result.message } : { formError: result.message };
+  }
+
+  revalidatePath("/superadmin/resources");
+  revalidatePath("/superadmin/programs");
+  revalidatePath("/student/organisations");
+  return { saved: true };
+}
+
+export async function deleteCustomOrganisationAction(
+  _state: OrganisationFormState | undefined,
+  formData: FormData,
+): Promise<OrganisationFormState> {
+  const actor = await actorFor("resources");
+  const startedAt = Date.now();
+  const result = await deleteCustomOrganisation(actor.id, text(formData, "organisationId"));
+  await recordObservedRequest({
+    path: "/superadmin/resources",
+    method: "POST",
+    startedAt,
+    statusCode: result.ok ? 200 : 400,
+    user: actor,
+    operation: result.ok ? "Deleted a custom organisation" : "Custom organisation delete failed",
+    area: "OTHER",
+  });
+  if (!result.ok) {
+    return { formError: result.message };
+  }
+
+  revalidatePath("/superadmin/resources");
+  revalidatePath("/superadmin/programs");
+  revalidatePath("/student/organisations");
+  return { saved: true };
+}
+
 export async function approveGsocOrganisationAction(
   _state: OrganisationFormState | undefined,
   formData: FormData,
 ): Promise<OrganisationFormState> {
   const actor = await actorFor("resources");
   const startedAt = Date.now();
-  const catalog = await listGsocOrganisations();
-  if (!catalog.ok) {
-    return { formError: catalog.message };
+  const [catalog, stored] = await Promise.all([listGsocOrganisations(), listStoredOrganisations(actor.id)]);
+  if (!stored.ok) {
+    return { formError: stored.message };
   }
 
   const name = text(formData, "name");
-  const match = catalog.data.organisations.find((organisation) => organisation.name === name);
+  const match = resourceCatalog(catalog.ok ? catalog.data.organisations : [], stored.data).find(
+    (organisation) => organisation.name === name,
+  );
   const input = match ? gsocApprovalInput(match) : null;
   if (!input) {
     return { formError: "That organisation cannot be approved." };
@@ -227,18 +338,16 @@ function listedStatus(value: string): "" | "approved" | "disapproved" {
 
 async function organisationsInList(formData: FormData) {
   const actor = await actorFor("resources");
-  const catalog = await listGsocOrganisations();
-  if (!catalog.ok) {
-    return { actor, error: catalog.message };
+  const [catalog, stored] = await Promise.all([listGsocOrganisations(), listStoredOrganisations(actor.id)]);
+  if (!stored.ok) {
+    return { actor, error: stored.message };
   }
-  const approved = await listOrganisations(actor.id);
-  if (!approved.ok) {
-    return { actor, error: approved.message };
-  }
-  const listed = listedOrganisations(catalog.data.organisations, {
+  const listed = listedOrganisations(resourceCatalog(catalog.ok ? catalog.data.organisations : [], stored.data), {
     query: text(formData, "q").slice(0, 80),
     status: listedStatus(text(formData, "status")),
-    approvedNames: new Set(approved.data.map((organisation) => organisation.name.toLowerCase())),
+    approvedNames: new Set(
+      stored.data.filter((organisation) => organisation.approved).map((organisation) => organisation.name.toLowerCase()),
+    ),
   });
   return { actor, listed };
 }
@@ -979,6 +1088,37 @@ export async function scoreRaisedPullRequestAction(
 
   revalidatePath("/superadmin/pull-requests", "layout");
   revalidatePath("/mentor/raised-prs");
+  return { saved: true };
+}
+
+export async function scoreStudentPullRequestAction(
+  _state: OrganisationFormState | undefined,
+  formData: FormData,
+): Promise<OrganisationFormState> {
+  const actor = await actorFor("prs");
+  const startedAt = Date.now();
+  const result = await scoreStudentPullRequest(actor.id, text(formData, "pullRequestId"), {
+    clarity: text(formData, "clarity"),
+    scope: text(formData, "scope"),
+    evidence: text(formData, "evidence"),
+    outcome: text(formData, "outcome"),
+    note: text(formData, "note"),
+  });
+  await recordObservedRequest({
+    path: "/superadmin/pull-requests/students",
+    method: "POST",
+    startedAt,
+    statusCode: result.ok ? 200 : 400,
+    user: actor,
+    operation: result.ok ? "Scored a student pull request" : "Student pull request score failed",
+    area: "SUBMISSIONS",
+  });
+
+  if (!result.ok) {
+    return { formError: result.message };
+  }
+
+  revalidatePath("/superadmin/pull-requests", "layout");
   return { saved: true };
 }
 

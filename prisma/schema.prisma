@@ -164,6 +164,8 @@ model User {
   organisations   Organisation[]
   projects        Project[]
   raisedPullRequestsScored MentorRaisedPullRequest[] @relation("RaisedPullRequestScoredBy")
+  studentPullRequestsScored PRSubmission[] @relation("StudentPullRequestScoredBy")
+  prepSubmissionsScored PrepSubmission[] @relation("PrepSubmissionScoredBy")
   mentorOrganisationGrants MentorOrganisation[] @relation("MentorOrganisationAssignedBy")
   universities    University[]
   batches         Batch[]
@@ -310,16 +312,24 @@ model PRSubmission {
   studentId    String             @map("student_id") @db.Uuid
   githubPrUrl  String             @unique @map("github_pr_url")
   repository   String
-  techStackId  String             @map("tech_stack_id") @db.Uuid
+  techStackId  String?            @map("tech_stack_id") @db.Uuid
   status       PRSubmissionStatus @default(PENDING)
   reviewState  ReviewState        @default(PENDING) @map("review_state")
   submittedAt  DateTime           @default(now()) @map("submitted_at")
   mergedAt     DateTime?          @map("merged_at")
+  clarityScore Int?               @map("clarity_score")
+  scopeScore   Int?               @map("scope_score")
+  evidenceScore Int?              @map("evidence_score")
+  outcomeScore Int?               @map("outcome_score")
+  scoreNote    String?            @map("score_note") @db.Text
+  scoredById   String?            @map("scored_by_id") @db.Uuid
+  scoredAt     DateTime?          @map("scored_at")
   createdAt    DateTime           @default(now()) @map("created_at")
   updatedAt    DateTime           @updatedAt @map("updated_at")
 
   student       StudentProfile             @relation(fields: [studentId], references: [id], onDelete: Restrict)
-  techStack     TechStack                  @relation(fields: [techStackId], references: [id], onDelete: Restrict)
+  techStack     TechStack?                 @relation(fields: [techStackId], references: [id], onDelete: Restrict)
+  scoredBy      User?                      @relation("StudentPullRequestScoredBy", fields: [scoredById], references: [id], onDelete: SetNull)
   assignments   MentorAssignment[]
   conversation  Conversation?
   reviews       PRReview[]
@@ -330,6 +340,7 @@ model PRSubmission {
   @@index([studentId, status])
   @@index([studentId, submittedAt])
   @@index([techStackId, status])
+  @@index([scoredById])
   @@index([submittedAt])
   @@index([repository])
   @@map("pr_submissions")
@@ -491,6 +502,7 @@ model Organisation {
   repositoryUrl String   @map("repository_url")
   technologies  String[]
   approved      Boolean  @default(true)
+  custom        Boolean  @default(false)
   createdById   String   @map("created_by_id") @db.Uuid
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
@@ -843,16 +855,25 @@ model PrepSubmission {
   repository     String
   raisedOn       DateTime @map("raised_on") @db.Date
   mergedAt       DateTime? @map("merged_at")
+  clarityScore   Int?      @map("clarity_score")
+  scopeScore     Int?      @map("scope_score")
+  evidenceScore  Int?      @map("evidence_score")
+  outcomeScore   Int?      @map("outcome_score")
+  scoreNote      String?   @map("score_note") @db.Text
+  scoredById     String?   @map("scored_by_id") @db.Uuid
+  scoredAt       DateTime? @map("scored_at")
   createdAt      DateTime @default(now()) @map("created_at")
 
   program      Program         @relation(fields: [programId], references: [id], onDelete: Cascade)
   organisation Organisation    @relation(fields: [organisationId], references: [id], onDelete: Restrict)
   student      StudentProfile? @relation(fields: [studentId], references: [id], onDelete: Cascade)
   mentor       MentorProfile?  @relation(fields: [mentorId], references: [id], onDelete: Cascade)
+  scoredBy     User?           @relation("PrepSubmissionScoredBy", fields: [scoredById], references: [id], onDelete: SetNull)
 
   @@index([programId, studentId])
   @@index([programId, mentorId])
   @@index([organisationId])
+  @@index([scoredById])
   @@map("prep_submissions")
 }
 

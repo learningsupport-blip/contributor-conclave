@@ -17,7 +17,6 @@ export type SubmissionFormState = {
 
 function readForm(formData: FormData) {
   return {
-    techStackId: formData.get("techStackId"),
     pullRequestUrl: formData.get("pullRequestUrl"),
   };
 }

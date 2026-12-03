@@ -8,6 +8,7 @@ import {
   listedOrganisations,
   pageOrganisations,
   parseGsocYear,
+  resourceCatalog,
   withParticipationYears,
 } from "@/lib/superadmin/gsoc-catalog";
 import { loadGsocCatalog } from "@/lib/superadmin/gsoc-source";
@@ -45,6 +46,61 @@ const yearPayload = {
     },
   ],
 };
+
+describe("custom resource organisations", () => {
+  it("shows a custom organisation and lets it replace a catalog card with the same name", () => {
+    const catalog = [
+      {
+        name: "React Org",
+        description: "Interface tools",
+        category: "Web",
+        imageUrl: "",
+        imageBackground: "",
+        websiteUrl: "https://react.example",
+        codeRepositoryUrl: "https://github.com/react-org",
+        projectsUrl: "",
+        ideasUrl: "",
+        guideUrl: "",
+        projectCount: 1,
+        topics: [],
+        years: [2026],
+        technologies: ["React" as const],
+        sourceTechnologies: ["react"],
+      },
+    ];
+    const listed = resourceCatalog(catalog, [
+      {
+        id: "6f1d7e3a-1b2c-4d5e-8f90-a1b2c3d4e5f6",
+        name: "Campus Lab",
+        websiteUrl: "https://github.com/campus-lab",
+        repositoryUrl: "https://github.com/campus-lab",
+        custom: true,
+      },
+      {
+        id: "7f1d7e3a-1b2c-4d5e-8f90-a1b2c3d4e5f6",
+        name: "react org",
+        websiteUrl: "https://github.com/react-org",
+        repositoryUrl: "https://github.com/react-org",
+        custom: true,
+      },
+      {
+        id: "8f1d7e3a-1b2c-4d5e-8f90-a1b2c3d4e5f6",
+        name: "Stored Only",
+        websiteUrl: "https://stored.example",
+        repositoryUrl: "https://github.com/stored-only",
+        custom: false,
+      },
+    ]);
+
+    expect(listed.map((organisation) => organisation.name)).toEqual(["Campus Lab", "react org"]);
+    expect(listed[0]).toMatchObject({ category: "Custom", codeRepositoryUrl: "https://github.com/campus-lab" });
+    expect(gsocApprovalInput(listed[0]!)).toMatchObject({
+      name: "Campus Lab",
+      program: "GSOC",
+      repositoryUrl: "https://github.com/campus-lab",
+    });
+  });
+});
 
 describe("GSoC organisation catalog", () => {
   it("chooses the latest year file from the repository listing", () => {

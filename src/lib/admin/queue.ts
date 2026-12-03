@@ -34,7 +34,7 @@ export async function listSubmissionQueue(): Promise<QueuedSubmission[]> {
     studentName: `${submission.student.user.firstName} ${submission.student.user.lastName}`,
     repository: submission.repository,
     githubPrUrl: submission.githubPrUrl,
-    techStack: submission.techStack.name,
+    techStack: submission.techStack?.name ?? "",
     status: submission.status,
     submittedAt: submission.submittedAt,
   }));

@@ -14,8 +14,12 @@ const pullRequestUrlSchema = z
   });
 
 export const pullRequestSubmissionSchema = z.object({
-  techStackId: z.string().trim().pipe(z.uuid({ error: "Choose a tech stack." })),
   pullRequestUrl: pullRequestUrlSchema,
+  techStackId: z
+    .string()
+    .trim()
+    .optional()
+    .refine((value) => !value || z.uuid().safeParse(value).success, { error: "Choose a tech stack." }),
 });
 
 export type PullRequestSubmission = z.infer<typeof pullRequestSubmissionSchema>;

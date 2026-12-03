@@ -33,7 +33,7 @@ export default async function ProgramPullRequestPage({ params }: { params: Promi
     {
       href: `/superadmin/pull-requests/${program.data.id}/students`,
       title: "Student PR Management",
-      text: "Pull requests students submitted for review.",
+      text: "Pre Month Prep submissions and pull requests students raised for this program, with a manual score.",
     },
   ];
 

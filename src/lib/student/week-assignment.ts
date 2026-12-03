@@ -182,13 +182,9 @@ export async function submitWeekAssignment(
     where: { programId: input.programId, student: { userId } },
     select: { id: true },
   });
-  const techStack = await db.techStack.findFirst({ orderBy: { name: "asc" }, select: { id: true } });
   const canonical = canonicalSubmission(checked.url);
   if (!profile || !enrollment || !canonical) {
     return { ok: false, formError: "The pull request could not be submitted. Try again." };
-  }
-  if (!techStack) {
-    return { ok: false, formError: "Pull requests cannot be submitted until an administrator adds a tech stack." };
   }
 
   try {
@@ -198,7 +194,6 @@ export async function submitWeekAssignment(
           studentId: profile.id,
           githubPrUrl: canonical.url,
           repository: canonical.repository,
-          techStackId: techStack.id,
           status: "PENDING",
         },
         select: { id: true },

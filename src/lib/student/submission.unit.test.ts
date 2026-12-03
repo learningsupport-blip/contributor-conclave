@@ -55,7 +55,15 @@ describe("pull request submission input", () => {
     }
   });
 
-  it("rejects a missing tech stack id", () => {
+  it("accepts a pull request URL without a tech stack", () => {
+    const parsed = pullRequestSubmissionSchema.safeParse({
+      pullRequestUrl: "https://github.com/octocat/hello/pull/1",
+    });
+
+    expect(parsed.success).toBe(true);
+  });
+
+  it("rejects an invalid tech stack id", () => {
     const parsed = pullRequestSubmissionSchema.safeParse({
       techStackId: "python",
       pullRequestUrl: "https://github.com/octocat/hello/pull/1",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { organisationSchema } from "@/lib/superadmin/organisation-validation";
+import { customOrganisationSchema, organisationSchema } from "@/lib/superadmin/organisation-validation";
 
 const valid = {
   name: "Kubernetes",
@@ -31,5 +31,21 @@ describe("organisation form", () => {
       const fields = result.error.issues.map((issue) => issue.path[0]);
       expect(fields).toEqual(expect.arrayContaining(["name", "program", "repositoryUrl", "technologies"]));
     }
+  });
+
+  it("accepts a custom organisation name and GitHub link", () => {
+    expect(
+      customOrganisationSchema.parse({
+        name: "  Campus Lab  ",
+        repositoryUrl: "https://github.com/campus-lab/site",
+      }),
+    ).toEqual({
+      name: "Campus Lab",
+      repositoryUrl: "https://github.com/campus-lab/site",
+    });
+    expect(customOrganisationSchema.safeParse({ name: "Campus Lab", repositoryUrl: "https://gitlab.com/campus-lab" }).success).toBe(
+      false,
+    );
+    expect(customOrganisationSchema.safeParse({ name: "Campus Lab", repositoryUrl: "https://github.com/" }).success).toBe(false);
   });
 });

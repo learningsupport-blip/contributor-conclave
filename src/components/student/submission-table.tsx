@@ -19,7 +19,6 @@ export function SubmissionTable({
       columns={[
         { key: "repository", header: "Repository" },
         { key: "pullRequest", header: "Pull request" },
-        { key: "techStack", header: "Tech stack" },
         { key: "status", header: "Status" },
         { key: "review", header: "Review" },
         { key: "mentor", header: "Mentor" },
@@ -32,7 +31,6 @@ export function SubmissionTable({
           id: submission.id,
           repository: submission.repository,
           pullRequest: <TextLink href={submission.githubPrUrl}>Open pull request</TextLink>,
-          techStack: submission.techStack,
           status: <StatusBadge tone={status.tone}>{status.label}</StatusBadge>,
           review: <StatusBadge tone={review.tone}>{review.label}</StatusBadge>,
           mentor: submission.mentorName ?? "Unassigned",

@@ -58,7 +58,7 @@ export default async function EvaluatePodPullRequestPage({
           { label: "Organisation", value: pull.organisationName ?? "Organisation" },
           { label: "Repository", value: pull.repository },
           { label: "Pull request", value: <TextLink href={pull.githubPrUrl}>Open pull request</TextLink> },
-          { label: "Tech stack", value: pull.techStack },
+          ...(pull.techStack ? [{ label: "Tech stack", value: pull.techStack }] : []),
           {
             label: "Submission date",
             value: <time dateTime={pull.submittedAt.toISOString()}>{formatTimestamp(pull.submittedAt)}</time>,

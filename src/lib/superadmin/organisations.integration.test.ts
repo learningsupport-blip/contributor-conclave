@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { insertUser, removeFixtures } from "@/test/fixtures";
-import { approveOrganisation, approveOrganisations, createOrganisation, disapproveOrganisation, disapproveOrganisations, listOrganisations } from "@/lib/superadmin/organisations";
+import { approveOrganisation, approveOrganisations, createCustomOrganisation, createOrganisation, deleteCustomOrganisation, disapproveOrganisation, disapproveOrganisations, listOrganisations, listStoredOrganisations, updateCustomOrganisation } from "@/lib/superadmin/organisations";
+import { repositoryMatchesOrganisation } from "@/lib/student/program-organisations";
+import { listLinkableOrganisations } from "@/lib/superadmin/programs";
 import { getStudentOpportunities, saveStudentInterests } from "@/lib/student/opportunities";
 
 const domain = "@organisation-test.example";
@@ -146,6 +148,101 @@ describe("organisations", () => {
     expect(after.ok).toBe(true);
     if (after.ok) {
       expect(after.data.some((organisation) => organisation.name === first.name || organisation.name === second.name)).toBe(false);
+    }
+  });
+
+  it("keeps a custom organisation unapproved until it is approved for program linking", async () => {
+    const refused = await createCustomOrganisation(adminId, {
+      name: "Organisation Custom",
+      repositoryUrl: "https://github.com/organisation-custom",
+    });
+    expect(refused).toMatchObject({ ok: false, code: "forbidden" });
+
+    const created = await createCustomOrganisation(superadminId, {
+      name: "Organisation Custom",
+      repositoryUrl: "https://github.com/organisation-custom",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+    expect(created.data.approved).toBe(false);
+    expect(created.data.custom).toBe(true);
+    expect(created.data.program).toBe("GSOC");
+
+    const refusedEdit = await updateCustomOrganisation(adminId, created.data.id, {
+      name: "Organisation Custom Renamed",
+      repositoryUrl: "https://github.com/organisation-custom-renamed",
+    });
+    expect(refusedEdit).toMatchObject({ ok: false, code: "forbidden" });
+    const renamed = await updateCustomOrganisation(superadminId, created.data.id, {
+      name: "Organisation Custom Renamed",
+      repositoryUrl: "https://github.com/organisation-custom-renamed",
+    });
+    expect(renamed.ok).toBe(true);
+    if (renamed.ok) {
+      expect(renamed.data.name).toBe("Organisation Custom Renamed");
+      expect(renamed.data.repositoryUrl).toBe("https://github.com/organisation-custom-renamed");
+      expect(renamed.data.approved).toBe(false);
+    }
+
+    const duplicate = await createCustomOrganisation(superadminId, {
+      name: "organisation custom renamed",
+      repositoryUrl: "https://github.com/organisation-custom",
+    });
+    expect(duplicate).toMatchObject({ ok: false, code: "invalid" });
+
+    const approvedOnly = await listOrganisations(superadminId);
+    expect(approvedOnly.ok).toBe(true);
+    if (approvedOnly.ok) {
+      expect(approvedOnly.data.some((organisation) => organisation.id === created.data.id)).toBe(false);
+    }
+
+    const stored = await listStoredOrganisations(superadminId);
+    expect(stored.ok).toBe(true);
+    if (stored.ok) {
+      expect(stored.data.some((organisation) => organisation.id === created.data.id)).toBe(true);
+    }
+
+    const approved = await approveOrganisation(superadminId, {
+      name: "Organisation Custom Renamed",
+      program: "GSOC",
+      websiteUrl: "https://github.com/organisation-custom-renamed",
+      repositoryUrl: "https://github.com/organisation-custom-renamed",
+      technologies: [],
+    });
+    expect(approved.ok).toBe(true);
+    if (approved.ok) {
+      expect(approved.data.id).toBe(created.data.id);
+      expect(approved.data.approved).toBe(true);
+    }
+
+    const linkable = await listLinkableOrganisations(superadminId);
+    expect(linkable.ok).toBe(true);
+    if (linkable.ok) {
+      expect(linkable.data.some((organisation) => organisation.id === created.data.id)).toBe(true);
+    }
+    expect(
+      repositoryMatchesOrganisation("organisation-custom-renamed/site", {
+        name: "Organisation Custom Renamed",
+        websiteUrl: "https://github.com/organisation-custom-renamed",
+        repositoryUrl: "https://github.com/organisation-custom-renamed",
+      }),
+    ).toBe(true);
+
+    const refusedDelete = await deleteCustomOrganisation(adminId, created.data.id);
+    expect(refusedDelete).toMatchObject({ ok: false, code: "forbidden" });
+    const removed = await deleteCustomOrganisation(superadminId, created.data.id);
+    expect(removed.ok).toBe(true);
+    const afterDelete = await listStoredOrganisations(superadminId);
+    expect(afterDelete.ok).toBe(true);
+    if (afterDelete.ok) {
+      expect(afterDelete.data.some((organisation) => organisation.id === created.data.id)).toBe(false);
+    }
+    expect((await deleteCustomOrganisation(superadminId, created.data.id)).ok).toBe(false);
+    const kubernetes = afterDelete.ok ? afterDelete.data.find((organisation) => organisation.name === "Kubernetes") : undefined;
+    if (kubernetes) {
+      expect((await deleteCustomOrganisation(superadminId, kubernetes.id)).ok).toBe(false);
     }
   });
 });

@@ -343,6 +343,38 @@ export function pageOrganisations<T extends { name: string }>(
   };
 }
 
+export type ResourceCatalogItem = GsocCatalogItem & { id: string | null };
+
+export function resourceCatalog(
+  catalog: GsocCatalogItem[],
+  stored: { id: string; name: string; websiteUrl: string; repositoryUrl: string; custom: boolean }[],
+): ResourceCatalogItem[] {
+  const custom = stored.filter((organisation) => organisation.custom && organisation.repositoryUrl);
+  const customNames = new Set(custom.map((organisation) => organisation.name.toLowerCase()));
+  const cards: ResourceCatalogItem[] = custom.map((organisation) => ({
+    id: organisation.id,
+    name: organisation.name,
+    description: "",
+    category: "Custom",
+    imageUrl: "",
+    imageBackground: "",
+    websiteUrl: organisation.websiteUrl || organisation.repositoryUrl,
+    codeRepositoryUrl: organisation.repositoryUrl,
+    projectsUrl: "",
+    ideasUrl: "",
+    guideUrl: "",
+    projectCount: 0,
+    topics: [],
+    years: [],
+    technologies: [],
+    sourceTechnologies: [],
+  }));
+  const listed = catalog.flatMap((organisation): ResourceCatalogItem[] =>
+    customNames.has(organisation.name.toLowerCase()) ? [] : [{ ...organisation, id: null }],
+  );
+  return [...cards, ...listed];
+}
+
 export function listedOrganisations<T extends { name: string }>(
   organisations: T[],
   options: { query: string; status: "" | "approved" | "disapproved"; approvedNames: ReadonlySet<string> },

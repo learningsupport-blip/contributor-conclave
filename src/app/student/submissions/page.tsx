@@ -4,14 +4,12 @@ import { Pager } from "@/components/admin/pager";
 import { StudentSection } from "@/components/student/student-section";
 import { SubmissionForm } from "@/components/student/submission-form";
 import { SubmissionTable } from "@/components/student/submission-table";
-import { EmptyState } from "@/components/ui/empty-state";
 import { StatusNote } from "@/components/ui/status-note";
 import { ErrorState } from "@/components/ui/error-state";
 import { LoadingState } from "@/components/ui/loading-state";
 import { requireStudent } from "@/lib/auth/authorization";
 import { getStudentAccount, listStudentSubmissions } from "@/lib/student/dashboard";
 import { readPage } from "@/lib/mentor/query";
-import { listTechStacks } from "@/lib/student/submissions";
 
 export const metadata = { title: "PR Submission" };
 
@@ -22,7 +20,7 @@ export default async function StudentSubmissionsPage({
 }) {
   const user = await requireStudent();
   const params = await searchParams;
-  const [student, stacks] = await Promise.all([getStudentAccount(user.id), listTechStacks()]);
+  const student = await getStudentAccount(user.id);
 
   if (!student) {
     return (
@@ -42,21 +40,14 @@ export default async function StudentSubmissionsPage({
     <StudentSection
       crumb="PR Submission"
       title="PR Submission"
-      description="Choose a tech stack, enter a GitHub pull request you opened, and send it to the admin queue."
+      description="Enter a GitHub pull request you opened and send it to the admin queue."
     >
       {submitted ? <StatusNote>The pull request is in the admin queue with status Pending.</StatusNote> : null}
 
       <section className="flex flex-col gap-4">
         <h2 className="text-xl font-semibold">Submit a pull request</h2>
         {student.githubUsername ? (
-          stacks.length > 0 ? (
-            <SubmissionForm stacks={stacks} />
-          ) : (
-            <EmptyState
-              title="No tech stacks available"
-              description="A tech stack has to exist before a pull request can be submitted."
-            />
-          )
+          <SubmissionForm />
         ) : (
           <ErrorState
             title="GitHub username required"

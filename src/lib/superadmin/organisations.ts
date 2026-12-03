@@ -1,8 +1,10 @@
+import { z } from "zod";
+
 import { db } from "@/lib/db";
 import { logError } from "@/lib/log";
-import type { AdminError, AdminSuccess } from "@/lib/admin/access";
+import { adminInvalid, type AdminError, type AdminSuccess } from "@/lib/admin/access";
 import { requireSuperAdminActor } from "@/lib/superadmin/access";
-import type { OrganisationInput } from "@/lib/superadmin/organisation-validation";
+import { customOrganisationSchema, type OrganisationInput } from "@/lib/superadmin/organisation-validation";
 
 export type OrganisationRecord = {
   id: string;
@@ -12,6 +14,7 @@ export type OrganisationRecord = {
   repositoryUrl: string;
   technologies: string[];
   approved: boolean;
+  custom: boolean;
 };
 
 const organisationSelect = {
@@ -22,7 +25,25 @@ const organisationSelect = {
   repositoryUrl: true,
   technologies: true,
   approved: true,
+  custom: true,
 } as const;
+
+export async function listStoredOrganisations(
+  actorId: string,
+): Promise<AdminSuccess<OrganisationRecord[]> | AdminError> {
+  const actor = await requireSuperAdminActor(actorId, "resources");
+  if (!actor.ok) {
+    return actor;
+  }
+
+  const organisations = await db.organisation.findMany({
+    orderBy: { createdAt: "desc" },
+    take: 1000,
+    select: organisationSelect,
+  });
+
+  return { ok: true, data: organisations };
+}
 
 export async function listOrganisations(
   actorId: string,
@@ -206,6 +227,145 @@ export async function disapproveOrganisations(
   } catch (error) {
     logError("organisation_disapprove_failed", { name: error instanceof Error ? error.name : "Error" });
     return { ok: false, code: "invalid", message: "The organisations could not be disapproved." };
+  }
+}
+
+export async function createCustomOrganisation(
+  actorId: string,
+  input: { name: string; repositoryUrl: string },
+): Promise<AdminSuccess<OrganisationRecord> | AdminError> {
+  const actor = await requireSuperAdminActor(actorId, "resources");
+  if (!actor.ok) {
+    return actor;
+  }
+
+  const parsed = customOrganisationSchema.safeParse(input);
+  if (!parsed.success) {
+    return adminInvalid("Enter an organisation name and a GitHub link.");
+  }
+
+  const existing = await db.organisation.findFirst({
+    where: { name: { equals: parsed.data.name, mode: "insensitive" } },
+    select: { id: true },
+  });
+  if (existing) {
+    return adminInvalid("An organisation with this name already exists.", {
+      name: ["An organisation with this name already exists."],
+    });
+  }
+
+  try {
+    const organisation = await db.organisation.create({
+      data: {
+        name: parsed.data.name,
+        program: "GSOC",
+        websiteUrl: parsed.data.repositoryUrl,
+        repositoryUrl: parsed.data.repositoryUrl,
+        technologies: [],
+        approved: false,
+        custom: true,
+        createdById: actor.data.id,
+      },
+      select: organisationSelect,
+    });
+    return { ok: true, data: organisation };
+  } catch (error) {
+    logError("organisation_create_failed", { name: error instanceof Error ? error.name : "Error" });
+    return { ok: false, code: "invalid", message: "The organisation could not be saved." };
+  }
+}
+
+async function customOrganisation(id: string) {
+  if (!z.uuid().safeParse(id).success) {
+    return null;
+  }
+  return db.organisation.findFirst({
+    where: { id, custom: true },
+    select: { id: true, name: true },
+  });
+}
+
+export async function updateCustomOrganisation(
+  actorId: string,
+  id: string,
+  input: { name: string; repositoryUrl: string },
+): Promise<AdminSuccess<OrganisationRecord> | AdminError> {
+  const actor = await requireSuperAdminActor(actorId, "resources");
+  if (!actor.ok) {
+    return actor;
+  }
+  const parsed = customOrganisationSchema.safeParse(input);
+  if (!parsed.success) {
+    return adminInvalid("Enter an organisation name and a GitHub link.");
+  }
+  const current = await customOrganisation(id);
+  if (!current) {
+    return adminInvalid("That organisation cannot be edited.");
+  }
+  const duplicate = await db.organisation.findFirst({
+    where: { id: { not: current.id }, name: { equals: parsed.data.name, mode: "insensitive" } },
+    select: { id: true },
+  });
+  if (duplicate) {
+    return adminInvalid("An organisation with this name already exists.", {
+      name: ["An organisation with this name already exists."],
+    });
+  }
+
+  try {
+    const organisation = await db.organisation.update({
+      where: { id: current.id },
+      data: {
+        name: parsed.data.name,
+        websiteUrl: parsed.data.repositoryUrl,
+        repositoryUrl: parsed.data.repositoryUrl,
+      },
+      select: organisationSelect,
+    });
+    return { ok: true, data: organisation };
+  } catch (error) {
+    logError("organisation_update_failed", { name: error instanceof Error ? error.name : "Error" });
+    return { ok: false, code: "invalid", message: "The organisation could not be saved." };
+  }
+}
+
+export async function deleteCustomOrganisation(
+  actorId: string,
+  id: string,
+): Promise<AdminSuccess<{ id: string }> | AdminError> {
+  const actor = await requireSuperAdminActor(actorId, "resources");
+  if (!actor.ok) {
+    return actor;
+  }
+  const current = await customOrganisation(id);
+  if (!current) {
+    return adminInvalid("That organisation cannot be deleted.");
+  }
+
+  try {
+    await db.$transaction(async (tx) => {
+      const projects = await tx.project.findMany({
+        where: { organisationId: current.id },
+        select: { id: true },
+      });
+      const projectIds = projects.map((project) => project.id);
+      if (projectIds.length > 0) {
+        await tx.studentProjectWork.deleteMany({ where: { projectId: { in: projectIds } } });
+        await tx.project.deleteMany({ where: { id: { in: projectIds } } });
+      }
+      await tx.mentorRaisedPullRequest.deleteMany({ where: { organisationId: current.id } });
+      await tx.mentorOrganisation.deleteMany({ where: { organisationId: current.id } });
+      await tx.prepSubmission.deleteMany({ where: { organisationId: current.id } });
+      await tx.programPod.deleteMany({ where: { organisationId: current.id } });
+      await tx.studentProgramOrganisation.deleteMany({ where: { organisationId: current.id } });
+      await tx.mentorProgramOrganisation.deleteMany({ where: { organisationId: current.id } });
+      await tx.programOrganisation.deleteMany({ where: { organisationId: current.id } });
+      await tx.organisation.delete({ where: { id: current.id } });
+    });
+    return { ok: true, data: { id: current.id } };
+  } catch (error) {
+    logError("organisation_delete_failed", { name: error instanceof Error ? error.name : "Error" });
+    return { ok: false, code: "invalid", message: "The organisation could not be deleted." };
   }
 }
 

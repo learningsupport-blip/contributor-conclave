@@ -54,7 +54,7 @@ export default async function AdminSubmissionPage({
           },
           { label: "Repository", value: submission.repository },
           { label: "Pull request", value: <TextLink href={submission.githubPrUrl}>Open pull request</TextLink> },
-          { label: "Tech stack", value: submission.techStack },
+          ...(submission.techStack ? [{ label: "Tech stack", value: submission.techStack }] : []),
           { label: "Status", value: <StatusBadge tone={status.tone}>{status.label}</StatusBadge> },
           { label: "Submitted", value: formatTimestamp(submission.submittedAt) },
           { label: "Current mentor", value: submission.activeMentor?.name ?? "Unassigned" },
@@ -67,7 +67,11 @@ export default async function AdminSubmissionPage({
         ) : submission.eligibleMentors.length === 0 ? (
           <EmptyState
             title="No mentor available"
-            description={`Approve an active mentor and link them to ${submission.techStack} before assigning this pull request.`}
+            description={
+              submission.techStack
+                ? `Approve an active mentor and link them to ${submission.techStack} before assigning this pull request.`
+                : "Approve an active mentor before assigning this pull request."
+            }
           />
         ) : (
           <AssignMentorForm submissionId={submission.id} mentors={submission.eligibleMentors} />

@@ -23,7 +23,7 @@ export type SubmissionListItem = {
 export type { EligibleMentor };
 
 export type SubmissionDetail = SubmissionListItem & {
-  techStackId: string;
+  techStackId: string | null;
   activeMentor: { id: string; name: string } | null;
   eligibleMentors: EligibleMentor[];
 };
@@ -164,7 +164,7 @@ export async function listSubmissions(
         studentId: submission.student.userId,
         repository: submission.repository,
         githubPrUrl: submission.githubPrUrl,
-        techStack: submission.techStack.name,
+        techStack: submission.techStack?.name ?? "",
         status: submission.status,
         submittedAt: submission.submittedAt,
       })),
@@ -229,7 +229,7 @@ export async function getSubmission(
       studentId: submission.student.userId,
       repository: submission.repository,
       githubPrUrl: submission.githubPrUrl,
-      techStack: submission.techStack.name,
+      techStack: submission.techStack?.name ?? "",
       techStackId: submission.techStackId,
       status: submission.status,
       submittedAt: submission.submittedAt,

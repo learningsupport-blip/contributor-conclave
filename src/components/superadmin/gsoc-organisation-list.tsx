@@ -11,6 +11,7 @@ import {
 } from "@/app/actions/superadmin";
 import { Pager } from "@/components/admin/pager";
 import { SubmitButton } from "@/components/auth/submit-button";
+import { CreateCustomOrganisation, CustomOrganisationControls } from "@/components/superadmin/create-custom-organisation";
 import { buttonCorners, controlClass, focusRing } from "@/components/ui/styles";
 
 export type OrganisationStatusFilter = "" | "approved" | "disapproved";
@@ -55,6 +56,7 @@ export type GsocOrganisationRow = {
   guideUrl: string;
   projectCount: number;
   approved: boolean;
+  id?: string | null;
 };
 
 const PREVIEW_TECHNOLOGIES = 4;
@@ -304,6 +306,13 @@ function OrganisationCard({ organisation }: { organisation: GsocOrganisationRow 
           View details
         </button>
         <Decision organisation={organisation} />
+        {organisation.id ? (
+          <CustomOrganisationControls
+            id={organisation.id}
+            name={organisation.name}
+            repositoryUrl={organisation.codeRepositoryUrl}
+          />
+        ) : null}
       </div>
       <dialog ref={dialogRef} aria-labelledby={titleId} className={dialogClass}>
         <OrganisationMark organisation={organisation} />
@@ -334,9 +343,11 @@ function OrganisationCard({ organisation }: { organisation: GsocOrganisationRow 
             <DetailLink href={organisation.guideUrl} label="Guide" />
             <DetailLink href={organisation.projectsUrl} label="Projects" />
           </dl>
-          <p className="text-sm text-ink/70 dark:text-paper/70">
-            {organisation.projectCount === 1 ? "1 project" : `${organisation.projectCount} projects`}
-          </p>
+          {organisation.category === "Custom" ? null : (
+            <p className="text-sm text-ink/70 dark:text-paper/70">
+              {organisation.projectCount === 1 ? "1 project" : `${organisation.projectCount} projects`}
+            </p>
+          )}
           <form method="dialog">
             <button
               type="submit"
@@ -403,6 +414,7 @@ export function GsocOrganisationList({
         </div>
       </form>
       <div className="flex flex-wrap gap-2">
+        <CreateCustomOrganisation />
         <BulkDecision
           label="Approve all"
           pendingLabel="Approving…"

@@ -20,11 +20,11 @@ function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 }
 
-function eligibleMentorWhere(techStackId: string) {
+function eligibleMentorWhere(techStackId: string | null) {
   return {
     approvalStatus: "APPROVED" as const,
     user: { role: "MENTOR" as const, deactivatedAt: null },
-    techStacks: { some: { techStackId } },
+    ...(techStackId ? { techStacks: { some: { techStackId } } } : {}),
   };
 }
 

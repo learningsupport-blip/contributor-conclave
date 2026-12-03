@@ -2,6 +2,7 @@ import type { AdminError, AdminSuccess } from "@/lib/admin/access";
 import { db } from "@/lib/db";
 import { logError } from "@/lib/log";
 import { adminInvalid, requireSuperAdminActor } from "@/lib/superadmin/access";
+import { ensureMentorRaisedPullRequest } from "@/lib/mentor/raised-pull-requests";
 import { analysisRubricForReview } from "@/lib/superadmin/analysis-service-settings";
 import {
   readPullRequestAnalysisConfig,
@@ -37,8 +38,13 @@ export async function analyzeRaisedPullRequest(
     return adminInvalid("The analysis service token is not set.");
   }
 
+  const ensured = await ensureMentorRaisedPullRequest(pullRequestId);
+  if (!ensured.ok) {
+    return adminInvalid(ensured.message);
+  }
+
   const row = await db.mentorRaisedPullRequest.findUnique({
-    where: { id: pullRequestId },
+    where: { id: ensured.id },
     select: {
       githubPrUrl: true,
       repository: true,

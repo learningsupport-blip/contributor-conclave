@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { enrollMentorInProgram } from "@/lib/mentor/program-enrollment";
 import { listMentorRaisedPullRequests, submitMentorRaisedPullRequest } from "@/lib/mentor/raised-pull-requests";
 import { assignMentorOrganisation } from "@/lib/superadmin/mentors";
-import { listRaisedPullRequests, scoreRaisedPullRequest } from "@/lib/superadmin/raised-pull-requests";
+import { listRaisedPullRequests, refreshRaisedPullRequestDetails, scoreRaisedPullRequest } from "@/lib/superadmin/raised-pull-requests";
 import { insertUser, removeFixtures } from "@/test/fixtures";
 
 const domain = "@raised-pr-test.example";
@@ -220,5 +220,117 @@ describe("mentor raised pull requests", () => {
     const forOther = await listRaisedPullRequests(superadminId, checker, elsewhere.id);
     expect(forProgram.ok && forProgram.data.some((row) => row.url === pullUrl)).toBe(true);
     expect(forOther.ok && forOther.data).toEqual([]);
+  });
+
+  it("reads GitHub status for a mentor prep pull request and still saves a score when GitHub cannot be read", async () => {
+    const prepUrl = "https://github.com/kubernetes/kubernetes/pull/11";
+    const profile = await db.user.findUnique({
+      where: { id: mentorId },
+      select: { mentorProfile: { select: { id: true } } },
+    });
+    const mentorProfileId = profile?.mentorProfile?.id;
+    expect(mentorProfileId).toBeTruthy();
+    if (!mentorProfileId) {
+      return;
+    }
+
+    const program = await db.program.create({
+      data: {
+        name: `Raised PR prep ${randomUUID()}`,
+        startsOn: new Date("2026-12-01"),
+        endsOn: new Date("2027-04-30"),
+        createdById: superadminId,
+        organisations: { create: { organisationId } },
+      },
+      select: { id: true },
+    });
+    expect((await enrollMentorInProgram(mentorId, program.id, [], true)).ok).toBe(true);
+    const prep = await db.prepSubmission.create({
+      data: {
+        programId: program.id,
+        organisationId,
+        mentorId: mentorProfileId,
+        githubPrUrl: prepUrl,
+        repository: "kubernetes/kubernetes",
+        raisedOn: new Date("2026-11-15T00:00:00.000Z"),
+      },
+      select: { id: true },
+    });
+    const prepChecker = {
+      async validatePullRequestUrl(value: string): Promise<GitHubResult<ValidatedPullRequest>> {
+        if (value !== prepUrl) {
+          return { ok: false, code: "not_found", message: "GitHub could not find that pull request." };
+        }
+        return {
+          ok: true,
+          data: {
+            owner: "kubernetes",
+            repo: "kubernetes",
+            number: 11,
+            url: prepUrl,
+            pullRequest: {
+              ...pullRequest,
+              number: 11,
+              title: "Prep guide",
+              state: "closed",
+              merged: true,
+              htmlUrl: prepUrl,
+              authorLogin: mentorLogin,
+            },
+          },
+        };
+      },
+    };
+
+    const listed = await listRaisedPullRequests(superadminId, prepChecker, program.id);
+    expect(listed.ok).toBe(true);
+    if (!listed.ok) {
+      return;
+    }
+    const loaded = listed.data.find((row) => row.url === prepUrl);
+    expect(loaded).toMatchObject({ title: "Prep guide", status: "Merged" });
+    expect(loaded?.id).not.toBe(prep.id);
+
+    const unavailable = {
+      async validatePullRequestUrl(): Promise<GitHubResult<ValidatedPullRequest>> {
+        return { ok: false, code: "not_found", message: "GitHub could not find that pull request." };
+      },
+    };
+    const refreshed = await refreshRaisedPullRequestDetails(superadminId, loaded?.id ?? prep.id, unavailable);
+    expect(refreshed).toMatchObject({ ok: false, message: "GitHub could not find that pull request." });
+
+    const scored = await scoreRaisedPullRequest(
+      superadminId,
+      loaded?.id ?? prep.id,
+      { clarity: "8", scope: "8", evidence: "8", outcome: "8", note: "Prep score" },
+      unavailable,
+    );
+    expect(scored.ok).toBe(true);
+
+    const offlineUrl = "https://github.com/kubernetes/kubernetes/pull/12";
+    const offline = await db.prepSubmission.create({
+      data: {
+        programId: program.id,
+        organisationId,
+        mentorId: mentorProfileId,
+        githubPrUrl: offlineUrl,
+        repository: "kubernetes/kubernetes",
+        raisedOn: new Date("2026-11-16T00:00:00.000Z"),
+      },
+      select: { id: true },
+    });
+    const offlineScore = await scoreRaisedPullRequest(
+      superadminId,
+      offline.id,
+      { clarity: "4", scope: "4", evidence: "4", outcome: "4", note: "Saved without GitHub" },
+      unavailable,
+    );
+    expect(offlineScore.ok).toBe(true);
+    const again = await listRaisedPullRequests(superadminId, unavailable, program.id);
+    expect(again.ok).toBe(true);
+    if (again.ok) {
+      expect(again.data.find((row) => row.url === prepUrl)).toMatchObject({ status: "Merged", overall: "8", note: "Prep score" });
+      expect(again.data.find((row) => row.url === offlineUrl)).toMatchObject({ status: "Open", overall: "4", note: "Saved without GitHub" });
+    }
   });
 });

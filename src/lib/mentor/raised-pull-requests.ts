@@ -1,4 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
+import { z } from "zod";
 
 import { toFieldErrors } from "@/lib/auth/validation";
 import { github as defaultGitHub } from "@/lib/github/service";
@@ -352,9 +353,15 @@ export async function loadProgramMentorPullRequests(programId: string, pullReque
         githubPrUrl: true,
         repository: true,
         organisationId: true,
+        mentorId: true,
         raisedOn: true,
         mergedAt: true,
         createdAt: true,
+        clarityScore: true,
+        scopeScore: true,
+        evidenceScore: true,
+        outcomeScore: true,
+        scoreNote: true,
         organisation: { select: { name: true } },
         mentor: { select: mentorNameSelect },
       },
@@ -371,55 +378,204 @@ export async function loadProgramMentorPullRequests(programId: string, pullReque
     })),
   );
   const seen = new Set(raised.map((row) => row.view.url));
-  const prep = prepRows.flatMap((row) => {
-    if (!row.mentor || seen.has(row.githubPrUrl)) {
-      return [];
-    }
-    const number = pullNumber(row.githubPrUrl);
-    return [
-      {
-        createdAt: row.createdAt,
-        view: {
-          id: row.id,
-          organisationId: row.organisationId,
-          organisationName: row.organisation.name,
-          title: number > 0 ? `${row.repository}#${number}` : row.repository,
-          url: row.githubPrUrl,
-          repository: row.repository,
-          number,
-          status: row.mergedAt ? ("Merged" as const) : ("Open" as const),
-          authorLogin: "",
-          body: "",
-          additions: null,
-          deletions: null,
-          changedFiles: null,
-          commits: null,
-          fetchedAt: row.raisedOn.toISOString(),
-          clarity: null,
-          scope: null,
-          evidence: null,
-          outcome: null,
-          note: "",
-          overall: null,
-          mentorName: mentorName(row.mentor),
-        },
-      },
-    ];
-  });
+  const prep = (
+    await Promise.all(
+      prepRows.map(async (row) => {
+        if (!row.mentor || !row.mentorId || seen.has(row.githubPrUrl)) {
+          return null;
+        }
+        const saved = await savePrepSnapshot(row, pullRequests);
+        if (saved.ok) {
+          return {
+            createdAt: row.createdAt,
+            view: { ...toView(saved.row), mentorName: mentorName(row.mentor) },
+          };
+        }
+        const number = pullNumber(row.githubPrUrl);
+        const scores =
+          row.clarityScore !== null && row.scopeScore !== null && row.evidenceScore !== null && row.outcomeScore !== null
+            ? { clarity: row.clarityScore, scope: row.scopeScore, evidence: row.evidenceScore, outcome: row.outcomeScore }
+            : null;
+        return {
+          createdAt: row.createdAt,
+          view: {
+            id: row.id,
+            organisationId: row.organisationId,
+            organisationName: row.organisation.name,
+            title: number > 0 ? `${row.repository}#${number}` : row.repository,
+            url: row.githubPrUrl,
+            repository: row.repository,
+            number,
+            status: row.mergedAt ? ("Merged" as const) : ("Open" as const),
+            authorLogin: "",
+            body: "",
+            additions: null,
+            deletions: null,
+            changedFiles: null,
+            commits: null,
+            fetchedAt: row.raisedOn.toISOString(),
+            clarity: row.clarityScore,
+            scope: row.scopeScore,
+            evidence: row.evidenceScore,
+            outcome: row.outcomeScore,
+            note: row.scoreNote ?? "",
+            overall: scores ? formatScore(averageScore(scores)) : null,
+            mentorName: mentorName(row.mentor),
+          },
+        };
+      }),
+    )
+  ).flatMap((row) => (row ? [row] : []));
 
   return [...raised, ...prep]
     .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime())
     .map((row) => row.view);
 }
 
+type PrepSnapshot = {
+  githubPrUrl: string;
+  organisationId: string;
+  mentorId: string;
+  clarityScore: number | null;
+  scopeScore: number | null;
+  evidenceScore: number | null;
+  outcomeScore: number | null;
+  scoreNote: string | null;
+};
+
+async function savePrepSnapshot(
+  prep: PrepSnapshot,
+  pullRequests: PullRequestCheck,
+): Promise<{ ok: true; row: StoredRow } | { ok: false; message: string }> {
+  let validated: GitHubResult<ValidatedPullRequest>;
+  try {
+    validated = await pullRequests.validatePullRequestUrl(prep.githubPrUrl);
+  } catch (error) {
+    logError("raised_pull_request_refresh_failed", { name: error instanceof Error ? error.name : "Error" });
+    return { ok: false, message: "GitHub details could not be refreshed. The saved details are still available." };
+  }
+  if (!validated.ok) {
+    return { ok: false, message: validated.message };
+  }
+
+  const fetchedAt = new Date();
+  const canonical = canonicalSubmission(validated.data.url);
+  const data = {
+    githubPrUrl: canonical?.url ?? validated.data.url,
+    repository: canonical?.repository ?? `${validated.data.owner}/${validated.data.repo}`,
+    number: canonical?.number ?? validated.data.number,
+    ...snapshot(validated.data.pullRequest, fetchedAt),
+  };
+  if (validated.data.pullRequest.merged) {
+    await db.prepSubmission.updateMany({
+      where: { githubPrUrl: prep.githubPrUrl, mergedAt: null },
+      data: { mergedAt: fetchedAt },
+    });
+  }
+
+  try {
+    const existing = await db.mentorRaisedPullRequest.findUnique({
+      where: { githubPrUrl: data.githubPrUrl },
+      select: { id: true },
+    });
+    if (existing) {
+      const row = await db.mentorRaisedPullRequest.update({
+        where: { id: existing.id },
+        data: snapshot(validated.data.pullRequest, fetchedAt),
+        select: rowSelect,
+      });
+      return { ok: true, row };
+    }
+    const row = await db.mentorRaisedPullRequest.create({
+      data: {
+        mentorId: prep.mentorId,
+        organisationId: prep.organisationId,
+        ...data,
+        clarityScore: prep.clarityScore,
+        scopeScore: prep.scopeScore,
+        evidenceScore: prep.evidenceScore,
+        outcomeScore: prep.outcomeScore,
+        scoreNote: prep.scoreNote,
+      },
+      select: rowSelect,
+    });
+    return { ok: true, row };
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      const row = await db.mentorRaisedPullRequest.findUnique({
+        where: { githubPrUrl: data.githubPrUrl },
+        select: rowSelect,
+      });
+      if (row) {
+        return { ok: true, row };
+      }
+    }
+    logError("raised_pull_request_refresh_failed", { name: error instanceof Error ? error.name : "Error" });
+    return { ok: false, message: "GitHub details could not be refreshed. The saved details are still available." };
+  }
+}
+
+/** Uses a raised pull request when one exists. A mentor Pre Month Prep row is saved from GitHub so status, scoring, and analysis can use it. */
+export async function ensureMentorRaisedPullRequest(
+  id: string,
+  pullRequests: PullRequestCheck = defaultGitHub,
+): Promise<{ ok: true; id: string } | { ok: false; message: string }> {
+  const raised = await db.mentorRaisedPullRequest.findUnique({ where: { id }, select: { id: true } });
+  if (raised) {
+    return { ok: true, id: raised.id };
+  }
+  if (!z.uuid().safeParse(id).success) {
+    return { ok: false, message: "That pull request could not be found." };
+  }
+  const prep = await db.prepSubmission.findFirst({
+    where: { id, mentorId: { not: null } },
+    select: {
+      githubPrUrl: true,
+      organisationId: true,
+      mentorId: true,
+      clarityScore: true,
+      scopeScore: true,
+      evidenceScore: true,
+      outcomeScore: true,
+      scoreNote: true,
+    },
+  });
+  if (!prep?.mentorId) {
+    return { ok: false, message: "That pull request could not be found." };
+  }
+  const saved = await savePrepSnapshot({ ...prep, mentorId: prep.mentorId }, pullRequests);
+  if (!saved.ok) {
+    return saved;
+  }
+  return { ok: true, id: saved.row.id };
+}
+
 export async function refreshRaisedPullRequest(
   id: string,
   pullRequests: PullRequestCheck = defaultGitHub,
-): Promise<boolean> {
+): Promise<{ ok: true } | { ok: false; message: string }> {
   const row = await db.mentorRaisedPullRequest.findUnique({ where: { id }, select: rowSelect });
   if (!row) {
-    return false;
+    return { ok: false, message: "That pull request could not be found." };
   }
-  const refreshed = await refreshRow(row, pullRequests);
-  return refreshed.fetchedAt.getTime() !== row.fetchedAt.getTime();
+  let validated: GitHubResult<ValidatedPullRequest>;
+  try {
+    validated = await pullRequests.validatePullRequestUrl(row.githubPrUrl);
+  } catch (error) {
+    logError("raised_pull_request_refresh_failed", { name: error instanceof Error ? error.name : "Error" });
+    return { ok: false, message: "GitHub details could not be refreshed. The saved details are still available." };
+  }
+  if (!validated.ok) {
+    return { ok: false, message: validated.message };
+  }
+  try {
+    await db.mentorRaisedPullRequest.update({
+      where: { id: row.id },
+      data: snapshot(validated.data.pullRequest, new Date()),
+    });
+    return { ok: true };
+  } catch (error) {
+    logError("raised_pull_request_refresh_failed", { name: error instanceof Error ? error.name : "Error" });
+    return { ok: false, message: "GitHub details could not be refreshed. The saved details are still available." };
+  }
 }

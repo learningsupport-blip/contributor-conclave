@@ -7,6 +7,7 @@ import { logError } from "@/lib/log";
 import type { GitHubResult, ValidatedPullRequest } from "@/lib/github/types";
 import { github as defaultGitHub } from "@/lib/github/service";
 import {
+  ensureMentorRaisedPullRequest,
   loadProgramMentorPullRequests,
   loadRaisedPullRequestRows,
   refreshRaisedPullRequest,
@@ -49,23 +50,24 @@ export async function refreshRaisedPullRequestDetails(
     return actor;
   }
 
-  const exists = await db.mentorRaisedPullRequest.findUnique({ where: { id: pullRequestId }, select: { id: true } });
-  if (!exists) {
-    return adminInvalid("That pull request could not be found.");
+  const ensured = await ensureMentorRaisedPullRequest(pullRequestId, pullRequests);
+  if (!ensured.ok) {
+    return adminInvalid(ensured.message);
   }
 
-  const refreshed = await refreshRaisedPullRequest(pullRequestId, pullRequests);
-  if (!refreshed) {
-    return adminInvalid("GitHub details could not be refreshed. The saved details are still available.");
+  const refreshed = await refreshRaisedPullRequest(ensured.id, pullRequests);
+  if (!refreshed.ok) {
+    return adminInvalid(refreshed.message);
   }
 
-  return { ok: true, data: { id: pullRequestId } };
+  return { ok: true, data: { id: ensured.id } };
 }
 
 export async function scoreRaisedPullRequest(
   actorId: string,
   pullRequestId: string,
   input: { clarity: string; scope: string; evidence: string; outcome: string; note: string },
+  pullRequests: PullRequestCheck = defaultGitHub,
 ): Promise<AdminSuccess<{ id: string; scores: RaisedPullRequestScores }> | AdminError> {
   const actor = await requireSuperAdminActor(actorId, "prs");
   if (!actor.ok) {
@@ -82,28 +84,36 @@ export async function scoreRaisedPullRequest(
     return adminInvalid("The note must be 500 characters or fewer.");
   }
 
-  const existing = await db.mentorRaisedPullRequest.findUnique({ where: { id: pullRequestId }, select: { id: true } });
-  if (!existing) {
-    return adminInvalid("That pull request could not be found.");
-  }
+  const scoreData = {
+    clarityScore: scores.clarity,
+    scopeScore: scores.scope,
+    evidenceScore: scores.evidence,
+    outcomeScore: scores.outcome,
+    scoreNote: note.length > 0 ? note : null,
+    scoredById: actor.data.id,
+    scoredAt: new Date(),
+  };
 
   try {
-    await db.mentorRaisedPullRequest.update({
-      where: { id: existing.id },
-      data: {
-        clarityScore: scores.clarity,
-        scopeScore: scores.scope,
-        evidenceScore: scores.evidence,
-        outcomeScore: scores.outcome,
-        scoreNote: note.length > 0 ? note : null,
-        scoredById: actor.data.id,
-        scoredAt: new Date(),
-      },
+    const ensured = await ensureMentorRaisedPullRequest(pullRequestId, pullRequests);
+    if (ensured.ok) {
+      await db.mentorRaisedPullRequest.update({ where: { id: ensured.id }, data: scoreData });
+      return { ok: true, data: { id: ensured.id, scores } };
+    }
+
+    if (!z.uuid().safeParse(pullRequestId).success) {
+      return adminInvalid(ensured.message);
+    }
+    const prep = await db.prepSubmission.updateMany({
+      where: { id: pullRequestId, mentorId: { not: null } },
+      data: scoreData,
     });
+    if (prep.count === 0) {
+      return adminInvalid(ensured.message);
+    }
+    return { ok: true, data: { id: pullRequestId, scores } };
   } catch (error) {
     logError("raised_pull_request_score_failed", { name: error instanceof Error ? error.name : "Error" });
     return adminInvalid("The score could not be saved.");
   }
-
-  return { ok: true, data: { id: existing.id, scores } };
 }

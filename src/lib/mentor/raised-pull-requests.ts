@@ -381,10 +381,23 @@ export async function loadProgramMentorPullRequests(programId: string, pullReque
   const prep = (
     await Promise.all(
       prepRows.map(async (row) => {
-        if (!row.mentor || !row.mentorId || seen.has(row.githubPrUrl)) {
+        const mentorId = row.mentorId;
+        if (!row.mentor || !mentorId || seen.has(row.githubPrUrl)) {
           return null;
         }
-        const saved = await savePrepSnapshot(row, pullRequests);
+        const saved = await savePrepSnapshot(
+          {
+            githubPrUrl: row.githubPrUrl,
+            organisationId: row.organisationId,
+            mentorId,
+            clarityScore: row.clarityScore,
+            scopeScore: row.scopeScore,
+            evidenceScore: row.evidenceScore,
+            outcomeScore: row.outcomeScore,
+            scoreNote: row.scoreNote,
+          },
+          pullRequests,
+        );
         if (saved.ok) {
           return {
             createdAt: row.createdAt,

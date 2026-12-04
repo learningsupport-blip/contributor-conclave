@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 
 import { buttonCorners, controlClass, focusRing } from "@/components/ui/styles";
 import { searchableOrganisationOptions } from "@/lib/student/program-enrollment-shared";
@@ -17,10 +17,12 @@ export function OrganisationChoices({
   organisations,
   selected,
   errors,
+  formId,
 }: {
   organisations: { id: string; name: string }[];
   selected?: ReadonlySet<string>;
   errors?: string[];
+  formId?: string;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -97,9 +99,20 @@ export function OrganisationChoices({
     event.preventDefault();
     event.stopPropagation();
     const next = new Set(draft);
-    window.setTimeout(() => {
+    flushSync(() => {
       setSaved(next);
+    });
+    const id = formId;
+    window.setTimeout(() => {
+      dialogRef.current?.close();
       setOpen(false);
+      if (!id) {
+        return;
+      }
+      const form = document.getElementById(id);
+      if (form instanceof HTMLFormElement) {
+        form.requestSubmit();
+      }
     }, 0);
   }
 

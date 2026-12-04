@@ -58,7 +58,7 @@ export async function sendSmtpEmail(
   const fromName = process.env.SMTP_FROM_NAME?.trim() || "Contributor Conclave";
 
   if (!user || !pass || !fromEmail || !Number.isInteger(port) || port <= 0) {
-    return { ok: false, unconfigured: true };
+    return sendBrevoApiEmail(mail);
   }
 
   const config: SmtpTransportConfig = {
@@ -91,6 +91,41 @@ export async function sendSmtpEmail(
         ? error.responseCode
         : 0;
     logError("smtp_send_failed", { code, responseCode });
+    return { ok: false };
+  }
+}
+
+/** Local setups may still have a Brevo API key. Production uses the SMTP relay. */
+async function sendBrevoApiEmail(mail: Mail): Promise<SmtpResult> {
+  const apiKey = process.env.BREVO_API_KEY?.trim() ?? "";
+  const fromEmail = process.env.BREVO_SENDER_EMAIL?.trim() || process.env.SMTP_FROM_EMAIL?.trim() || "";
+  const fromName = process.env.BREVO_SENDER_NAME?.trim() || process.env.SMTP_FROM_NAME?.trim() || "Contributor Conclave";
+  if (!apiKey || !fromEmail) {
+    return { ok: false, unconfigured: true };
+  }
+
+  try {
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json",
+        "api-key": apiKey,
+      },
+      body: JSON.stringify({
+        sender: { email: fromEmail, name: fromName.replace(/[\r\n]/g, "") },
+        to: [{ email: mail.to }],
+        subject: mail.subject,
+        textContent: mail.text,
+      }),
+    });
+    if (!response.ok) {
+      logError("brevo_send_failed", { status: response.status });
+      return { ok: false };
+    }
+    return { ok: true };
+  } catch (error) {
+    logError("brevo_send_failed", { name: error instanceof Error ? error.name : "Error" });
     return { ok: false };
   }
 }

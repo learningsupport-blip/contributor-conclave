@@ -116,7 +116,7 @@ function AddPodForm({
 }) {
   const baseId = useId();
   const [state, action, pending] = useActionState(saveWeekPodAction, undefined as OrganisationFormState | undefined);
-  const mentorOptions = pod && !mentors.some((mentor) => mentor.id === pod.mentorId) ? [{ id: pod.mentorId, name: pod.mentorName }, ...mentors] : mentors;
+  const mentorOptions = pod?.mentorId && !mentors.some((mentor) => mentor.id === pod.mentorId) ? [{ id: pod.mentorId, name: pod.mentorName }, ...mentors] : mentors;
   useEffect(() => {
     if (state?.saved) {
       onSaved?.();
@@ -420,6 +420,11 @@ function PodCard({
           <p className="text-sm text-ink/70 dark:text-paper/70">
             Mentor Name <span className="text-ink dark:text-paper">{pod.mentorName}</span>
           </p>
+          {pod.previousMentorNames.length > 0 ? (
+            <p className="text-sm text-ink/70 dark:text-paper/70">
+              Previous pod mentor <span className="text-ink dark:text-paper">{pod.previousMentorNames.join(", ")}</span>
+            </p>
+          ) : null}
           <p className="text-sm text-ink/70 dark:text-paper/70">
             Students{" "}
             <span className="text-ink dark:text-paper">

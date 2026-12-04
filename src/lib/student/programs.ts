@@ -87,6 +87,7 @@ export type EnrolledMonth = {
   open: boolean;
   locked: boolean;
   mentorNames: string[];
+  previousMentorNames: string[];
   announcementUrl: string | null;
   weeks: EnrolledWeek[];
   sessions: EnrolledSession[];
@@ -398,6 +399,10 @@ export async function getEnrolledProgram(userId: string, programId: string): Pro
         monthId: true,
         discordUrl: true,
         mentor: { select: { user: { select: { firstName: true, lastName: true } } } },
+        students: {
+          where: { enrollmentId: enrollment.id },
+          select: { previousMentor: { select: { user: { select: { firstName: true, lastName: true } } } } },
+        },
       },
     }),
     db.sprintAssignment.findMany({
@@ -493,7 +498,24 @@ export async function getEnrolledProgram(userId: string, programId: string): Pro
         qualified: submitted >= month.monthlyPullRequests,
         open: qualification?.open ?? false,
         locked,
-        mentorNames: [...new Set(pods.filter((pod) => pod.monthId === month.id).map((pod) => `${pod.mentor.user.firstName} ${pod.mentor.user.lastName}`))],
+        mentorNames: [
+          ...new Set(
+            pods.flatMap((pod) =>
+              pod.monthId === month.id && pod.mentor ? [`${pod.mentor.user.firstName} ${pod.mentor.user.lastName}`] : [],
+            ),
+          ),
+        ],
+        previousMentorNames: [
+          ...new Set(
+            pods.flatMap((pod) =>
+              pod.monthId === month.id
+                ? pod.students.flatMap((student) =>
+                    student.previousMentor ? [`${student.previousMentor.user.firstName} ${student.previousMentor.user.lastName}`] : [],
+                  )
+                : [],
+            ),
+          ),
+        ],
         announcementUrl: pods.find((pod) => pod.monthId === month.id && pod.discordUrl)?.discordUrl ?? null,
         weeks: (sprint?.weeks ?? []).map((week) => {
           const pace = qualification?.weeks.find((item) => item.weekNumber === week.weekNumber);

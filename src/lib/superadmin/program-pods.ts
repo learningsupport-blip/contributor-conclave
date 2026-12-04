@@ -477,7 +477,7 @@ export async function savePodSession(
       startsAt,
       meetingUrl: link,
       createdById: actor.data.id,
-      mentors: { create: [...new Set([pod.mentorId, ...externalMentorIds])].map((mentorId) => ({ mentorId })) },
+      mentors: { create: [...new Set([pod.mentorId, ...externalMentorIds].filter((mentorId): mentorId is string => mentorId !== null))].map((mentorId) => ({ mentorId })) },
     },
     select: { id: true },
   });

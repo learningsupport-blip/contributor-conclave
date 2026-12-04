@@ -185,4 +185,66 @@ describe("programs", () => {
     });
     expect(refused.ok).toBe(false);
   });
+
+  it("links another approved organisation when a previously linked organisation is no longer approved", async () => {
+    const suffix = superadminId.slice(0, 8);
+    const product = await createProduct(superadminId, {
+      category: "NIAT",
+      name: `Program Link Product ${suffix}`,
+      associateAllCampuses: false,
+      profileVerificationEnabled: false,
+    });
+    const kept = await createOrganisation(superadminId, {
+      name: `Program Link Kept ${suffix}`,
+      program: "GSOC",
+      websiteUrl: "https://program-link-kept.example",
+      repositoryUrl: "https://github.com/program-link-kept",
+      technologies: ["React"],
+    });
+    const retired = await createOrganisation(superadminId, {
+      name: `Program Link Retired ${suffix}`,
+      program: "GSOC",
+      websiteUrl: "https://program-link-retired.example",
+      repositoryUrl: "https://github.com/program-link-retired",
+      technologies: ["React"],
+    });
+    const added = await createOrganisation(superadminId, {
+      name: `Program Link Added ${suffix}`,
+      program: "GSOC",
+      websiteUrl: "https://program-link-added.example",
+      repositoryUrl: "https://github.com/program-link-added",
+      technologies: ["React"],
+    });
+    expect(product.ok && kept.ok && retired.ok && added.ok).toBe(true);
+    if (!product.ok || !kept.ok || !retired.ok || !added.ok) {
+      return;
+    }
+
+    const created = await createProgram(superadminId, {
+      name: `Program Link Cohort ${suffix}`,
+      productIds: [product.data.id],
+      organisationIds: [kept.data.id, retired.data.id],
+      startsOn: new Date("2026-11-15T00:00:00.000Z"),
+      endsOn: new Date("2027-03-14T00:00:00.000Z"),
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+
+    expect((await disapproveOrganisation(superadminId, `Program Link Retired ${suffix}`)).ok).toBe(true);
+    const visible = await getProgram(superadminId, created.data.id);
+    expect(visible.ok && visible.data.organisationIds).toEqual([kept.data.id]);
+
+    const saved = await updateProgram(superadminId, created.data.id, {
+      name: `Program Link Cohort ${suffix}`,
+      productIds: [product.data.id],
+      organisationIds: [kept.data.id, added.data.id],
+      startsOn: new Date("2026-11-15T00:00:00.000Z"),
+      endsOn: new Date("2027-03-14T00:00:00.000Z"),
+    });
+    expect(saved.ok).toBe(true);
+    const timeline = await getProgram(superadminId, created.data.id);
+    expect(timeline.ok && [...timeline.data.organisationIds].sort()).toEqual([added.data.id, kept.data.id].sort());
+  });
 });

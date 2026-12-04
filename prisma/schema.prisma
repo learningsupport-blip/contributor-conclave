@@ -262,6 +262,7 @@ model MentorProfile {
   raisedPullRequests       MentorRaisedPullRequest[]
   programSessions          ProgramSessionMentor[]
   pods                     ProgramPod[]
+  previousPodStudents      ProgramPodStudent[] @relation("PreviousPodMentor")
   programEnrollments       MentorProgramEnrollment[]
   prepSubmissions          PrepSubmission[]
 
@@ -904,7 +905,7 @@ model ProgramPod {
   name           String
   weekNumber     Int      @default(1) @map("week_number")
   discordUrl     String?  @map("discord_url")
-  mentorId       String   @map("mentor_id") @db.Uuid
+  mentorId       String?  @map("mentor_id") @db.Uuid
   createdById    String   @map("created_by_id") @db.Uuid
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
@@ -912,7 +913,7 @@ model ProgramPod {
   program      Program              @relation(fields: [programId], references: [id], onDelete: Cascade)
   month        ProgramMonth         @relation(fields: [monthId], references: [id], onDelete: Cascade)
   organisation Organisation         @relation(fields: [organisationId], references: [id], onDelete: Restrict)
-  mentor       MentorProfile        @relation(fields: [mentorId], references: [id], onDelete: Restrict)
+  mentor       MentorProfile?       @relation(fields: [mentorId], references: [id], onDelete: SetNull)
   createdBy    User                 @relation("ProgramPodCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
   students     ProgramPodStudent[]
   sessions     ProgramSession[]
@@ -926,14 +927,17 @@ model ProgramPod {
 }
 
 model ProgramPodStudent {
-  podId        String @map("pod_id") @db.Uuid
-  enrollmentId String @map("enrollment_id") @db.Uuid
+  podId             String  @map("pod_id") @db.Uuid
+  enrollmentId      String  @map("enrollment_id") @db.Uuid
+  previousMentorId  String? @map("previous_mentor_id") @db.Uuid
 
-  pod        ProgramPod        @relation(fields: [podId], references: [id], onDelete: Cascade)
-  enrollment ProgramEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  pod             ProgramPod        @relation(fields: [podId], references: [id], onDelete: Cascade)
+  enrollment      ProgramEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  previousMentor  MentorProfile?    @relation("PreviousPodMentor", fields: [previousMentorId], references: [id], onDelete: SetNull)
 
   @@id([podId, enrollmentId])
   @@index([enrollmentId])
+  @@index([previousMentorId])
   @@map("program_pod_students")
 }
 

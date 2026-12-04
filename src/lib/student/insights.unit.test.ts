@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { GitHubRepository } from "@/lib/github";
-import { languageShares, monthlyContributions, repositoryBreakdown } from "@/lib/student/insights";
+import { contributionsSince, languageShares, monthlyContributions, repositoryBreakdown } from "@/lib/student/insights";
 
 function repository(overrides: Partial<GitHubRepository>): GitHubRepository {
   return {
@@ -64,5 +64,24 @@ describe("github insight totals", () => {
       { month: "2026-05", count: 13 },
     ]);
     expect(trend.peak).toEqual({ month: "2025-12", count: 84 });
+  });
+
+  it("keeps contribution days from November 2026 onward", () => {
+    const windowed = contributionsSince({
+      total: 90,
+      days: [
+        { date: "2026-10-31", count: 8 },
+        { date: "2026-11-01", count: 3 },
+        { date: "2026-12-02", count: 5 },
+      ],
+    });
+
+    expect(windowed).toEqual({
+      total: 8,
+      days: [
+        { date: "2026-11-01", count: 3 },
+        { date: "2026-12-02", count: 5 },
+      ],
+    });
   });
 });

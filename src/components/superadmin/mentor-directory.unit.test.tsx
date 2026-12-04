@@ -34,6 +34,7 @@ const mentor: ManagedMentor = {
   lastName: "Mentor",
   email: "ada@example.com",
   employeeId: "EMP-1",
+  mobileNumber: "+919000000000",
   githubUsername: "ada",
   approvalStatus: "APPROVED",
   kind: "GSOC",
@@ -77,6 +78,7 @@ describe("mentor deletion", () => {
       buttonNamed(container, "View details")?.click();
     });
     const details = [...container.querySelectorAll("dialog")].find((dialog) => dialog.open);
+    expect(details?.textContent).toContain("+919000000000");
     await act(async () => {
       buttonNamed(details ?? container, "Delete")?.click();
     });

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useId, useState, type ReactNode } from "react";
+import { useActionState, useId, useRef, useState, type ReactNode } from "react";
 
 import { setMentorOrganisationCountAction, setStudentOrganisationCountAction } from "@/app/actions/programs";
 import {
@@ -23,6 +23,10 @@ type EnrollmentPerson = {
   email: string;
 };
 
+type EnrolledMentor = EnrollmentPerson & {
+  pods: { name: string; sprintName: string; weekNumber: number }[];
+};
+
 type EnrolledStudent = EnrollmentPerson & {
   organisationsUnlocked: boolean;
   organisationChangeRequested: boolean;
@@ -34,6 +38,8 @@ type EnrolledStudent = EnrollmentPerson & {
 
 const quietButton = `inline-flex h-10 items-center justify-center border border-ink/20 px-4 text-sm font-medium disabled:opacity-60 dark:border-paper/20 ${buttonCorners} ${focusRing}`;
 const solidButton = `inline-flex h-10 items-center justify-center bg-zinc-950 px-4 text-sm font-medium text-white disabled:opacity-60 dark:bg-zinc-50 dark:text-zinc-950 ${buttonCorners} ${focusRing}`;
+const dialogClass =
+  "fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-4rem)] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto border border-ink/15 bg-paper p-6 text-ink backdrop:bg-ink/60 sm:p-8 dark:border-paper/15 dark:bg-ink dark:text-paper";
 
 function MembershipButton({
   action,
@@ -116,6 +122,59 @@ function ClosedColumn({ title, message }: { title: string; message: string }) {
       <h3 className="text-base font-medium">{title}</h3>
       <p className="text-sm text-ink/70 dark:text-paper/70">{message}</p>
     </section>
+  );
+}
+
+function RemoveMentorRow({ person, programId }: { person: EnrolledMentor; programId: string }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const [state, formAction, pending] = useActionState(removeMentorFromProgramAction, undefined);
+
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-3 border border-ink/10 px-3 py-3 dark:border-paper/10">
+      <div>
+        <p className="font-medium">{person.name}</p>
+        <p className="text-sm text-ink/70 dark:text-paper/70">{person.email}</p>
+      </div>
+      <button type="button" className={quietButton} onClick={() => dialogRef.current?.showModal()}>
+        Remove from program
+      </button>
+      <dialog ref={dialogRef} aria-labelledby={titleId} className={dialogClass}>
+        <h2 id={titleId} className="text-xl font-semibold">
+          Remove mentor
+        </h2>
+        {person.pods.length > 0 ? (
+          <div className="mt-4 flex flex-col gap-3 text-sm">
+            <p>{person.name} is linked to these pods. Confirming removes them from the program and from each pod.</p>
+            <ul className="flex flex-col gap-2">
+              {person.pods.map((pod) => (
+                <li key={`${pod.sprintName}-${pod.weekNumber}-${pod.name}`} className="border border-ink/15 px-3 py-2 dark:border-paper/20">
+                  {pod.name} · {pod.sprintName} · Week {pod.weekNumber}
+                </li>
+              ))}
+            </ul>
+            <p className="text-ink/70 dark:text-paper/70">Students in those pods keep this mentor as the previous pod mentor.</p>
+          </div>
+        ) : (
+          <p className="mt-4 text-sm">{person.name} is not linked to a pod. Confirming removes them from this program.</p>
+        )}
+        <form action={formAction} className="mt-6 flex flex-wrap gap-3">
+          <input type="hidden" name="programId" value={programId} />
+          <input type="hidden" name="userId" value={person.userId} />
+          <SubmitButton pending={pending} pendingLabel="Removing…">
+            Confirm remove
+          </SubmitButton>
+          <button type="button" className={quietButton} onClick={() => dialogRef.current?.close()}>
+            Cancel
+          </button>
+        </form>
+        {state?.formError ? (
+          <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-400">
+            {state.formError}
+          </p>
+        ) : null}
+      </dialog>
+    </li>
   );
 }
 
@@ -407,7 +466,7 @@ export function ProgramEnrollmentBoard({
   organisations: { id: string; name: string }[];
   enrollmentClosed: string | null;
   students: { enrolled: EnrolledStudent[]; available: EnrollmentPerson[] };
-  mentors: { enrolled: EnrollmentPerson[]; available: EnrollmentPerson[] };
+  mentors: { enrolled: EnrolledMentor[]; available: EnrollmentPerson[] };
 }) {
   const studentsSection = (
       <section className="flex flex-col gap-4 border border-ink/20 p-4 dark:border-paper/20">
@@ -448,16 +507,7 @@ export function ProgramEnrollmentBoard({
             title="Enrolled"
             people={mentors.enrolled}
             empty="No mentors are enrolled."
-            renderPerson={(person) => (
-              <MembershipRow
-                key={person.userId}
-                person={person}
-                programId={programId}
-                action={removeMentorFromProgramAction}
-                label="Remove from program"
-                quiet
-              />
-            )}
+            renderPerson={(person) => <RemoveMentorRow key={person.userId} person={person} programId={programId} />}
           />
           {enrollmentClosed ? (
             <ClosedColumn title="Not enrolled" message={enrollmentClosed} />

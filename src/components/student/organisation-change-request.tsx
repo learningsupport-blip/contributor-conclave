@@ -8,15 +8,11 @@ import { buttonCorners, focusRing } from "@/components/ui/styles";
 export function OrganisationChangeRequest({ programId, requested }: { programId: string; requested: boolean }) {
   const [state, action, pending] = useActionState(requestOrganisationChangeAction, undefined as EnrollmentFormState | undefined);
   if (requested || state?.requested) {
-    return (
-      <p className="text-sm text-ink/70 sm:col-span-2 dark:text-paper/70">
-        Change requested. An administrator will update these after consulting you.
-      </p>
-    );
+    return <p className="text-sm text-ink/70 dark:text-paper/70">Change requested. An administrator will update these after consulting you.</p>;
   }
 
   return (
-    <form action={action} className="sm:col-span-2">
+    <form action={action}>
       <input type="hidden" name="programId" value={programId} />
       <button
         type="submit"

@@ -91,6 +91,11 @@ export function SprintWeeks({
         <h1 id="sprint-weeks-heading" className="text-lg font-medium">
           Weeks
         </h1>
+        {sprint.previousMentorNames.length > 0 ? (
+          <p className="text-sm text-ink/70 dark:text-paper/70">
+            Previous pod mentor <span className="font-medium text-ink dark:text-paper">{sprint.previousMentorNames.join(", ")}</span>
+          </p>
+        ) : null}
         {sprint.weeks.length === 0 ? (
           <p className="text-sm text-ink/70 dark:text-paper/70">No timeline yet.</p>
         ) : (

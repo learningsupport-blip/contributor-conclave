@@ -24,6 +24,7 @@ const mentorSelect = {
     select: {
       id: true,
       employeeId: true,
+      mobileNumber: true,
       approvalStatus: true,
       kind: true,
       organisationAssignments: {
@@ -66,6 +67,7 @@ function presentMentor(user: {
   githubAccount: { username: string } | null;
   mentorProfile: {
     employeeId: string | null;
+    mobileNumber: string | null;
     approvalStatus: MentorApprovalStatus;
     kind: "GSOC" | "EXTERNAL_GSOC" | "EX_GSOC";
     organisationAssignments: { organisation: { id: string; name: string; approved: boolean } }[];
@@ -91,6 +93,7 @@ function presentMentor(user: {
     lastName: user.lastName,
     email: user.email,
     employeeId: user.mentorProfile.employeeId,
+    mobileNumber: user.mentorProfile.mobileNumber,
     githubUsername: user.githubAccount?.username ?? null,
     approvalStatus: user.mentorProfile.approvalStatus,
     kind: user.mentorProfile.kind,

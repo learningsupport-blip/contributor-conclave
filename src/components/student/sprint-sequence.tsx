@@ -5,69 +5,80 @@ import { buttonCorners, focusRing } from "@/components/ui/styles";
 import type { EnrolledProgramDetail } from "@/lib/student/programs";
 
 function Leaderboard({ program }: { program: EnrolledProgramDetail }) {
-  const rows = program.leaderboard.rows;
-  const scrolls = rows.length > 10;
+  const row = program.leaderboard.rows.find((entry) => entry.viewer);
   return (
-    <section className="flex flex-col gap-3 border border-ink/20 p-5 dark:border-paper/20" aria-labelledby="leaderboard-heading">
+    <section className="flex h-full min-w-0 flex-col gap-3 border border-ink/20 p-5 dark:border-paper/20" aria-labelledby="leaderboard-heading">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 id="leaderboard-heading" className="text-lg font-medium">
           Leaderboard
         </h2>
-        <p className="text-sm font-medium">Your position {program.leaderboard.position}</p>
+        <p className="text-sm font-medium">Your rank {program.leaderboard.position}</p>
       </div>
-      <p className="max-w-3xl text-sm leading-6 text-ink/75 dark:text-paper/75">
-        Position follows pull requests raised in your organisations, including Pre Month Prep. G-points are pull requests that have merged, including Pre Month Prep.
-      </p>
-      {rows.length === 0 ? (
-        <p className="text-sm text-ink/70 dark:text-paper/70">No students are on the leaderboard yet.</p>
-      ) : (
-        <div className={scrolls ? "max-h-[32rem] overflow-y-auto" : undefined}>
-          <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
+      {row ? (
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-ink/15 dark:border-paper/15">
-                <th scope="col" className="px-3 py-2 font-medium">Position</th>
+                <th scope="col" className="px-3 py-2 font-medium">Rank</th>
                 <th scope="col" className="px-3 py-2 font-medium">Student</th>
-                <th scope="col" className="px-3 py-2 font-medium">Pull requests</th>
                 <th scope="col" className="px-3 py-2 font-medium">G-points</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <tr key={row.userId} className={`border-b border-ink/10 last:border-b-0 dark:border-paper/10 ${row.viewer ? "bg-moss-100 text-ink" : ""}`}>
-                  <td className="px-3 py-3">{row.position}</td>
-                  <td className="px-3 py-3">{row.viewer ? `${row.name} (you)` : row.name}</td>
-                  <td className="px-3 py-3">{row.raised}</td>
-                  <td className="px-3 py-3">{row.gPoints}</td>
-                </tr>
-              ))}
+              <tr className="bg-moss-100 text-ink">
+                <td className="px-3 py-3">{row.position}</td>
+                <td className="px-3 py-3 font-bold">{row.name}</td>
+                <td className="px-3 py-3 font-bold">{row.gPoints}</td>
+              </tr>
             </tbody>
           </table>
         </div>
+      ) : (
+        <p className="text-sm text-ink/70 dark:text-paper/70">No students are on the leaderboard yet.</p>
       )}
     </section>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden="true" className="size-4 fill-current">
+      <path d="M6 8V6a4 4 0 1 1 8 0v2h1.2A1.8 1.8 0 0 1 17 9.8v7.4a1.8 1.8 0 0 1-1.8 1.8H4.8A1.8 1.8 0 0 1 3 17.2V9.8A1.8 1.8 0 0 1 4.8 8H6Zm1.6 0h4.8V6a2.4 2.4 0 1 0-4.8 0v2Z" />
+    </svg>
+  );
+}
+
+function OrganisationBox({ label, name }: { label: string; name: string }) {
+  return (
+    <div className="border-2 border-ink p-4 dark:border-paper">
+      <p className="text-sm font-medium">{label}</p>
+      <p className="mt-2 font-medium">{name}</p>
+    </div>
   );
 }
 
 function StudentOrganisations({ program }: { program: EnrolledProgramDetail }) {
   const primary = program.organisations.find((organisation) => organisation.role === "PRIMARY");
   const secondary = program.organisations.find((organisation) => organisation.role === "SECONDARY");
+  const locked = !program.organisationsUnlocked;
   return (
-    <section className="grid gap-3 border border-ink/20 p-5 sm:grid-cols-2 dark:border-paper/20">
-      <div>
-        <p className="text-sm font-medium">Primary organisation</p>
-        <p className="mt-1">{primary?.name ?? "Not chosen"}</p>
+    <section className="flex h-full flex-col gap-4 border border-ink/20 p-5 dark:border-paper/20">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <OrganisationBox label="Primary organisation" name={primary?.name ?? "Not chosen"} />
+        <OrganisationBox label="Secondary organisation" name={secondary?.name ?? "Not chosen"} />
       </div>
-      <div>
-        <p className="text-sm font-medium">Secondary organisation</p>
-        <p className="mt-1">{secondary?.name ?? "Not chosen"}</p>
-      </div>
-      <p className="text-sm text-ink/70 sm:col-span-2 dark:text-paper/70">
-        {program.organisationsUnlocked
-          ? "Unlocked. An administrator can change these from the approved organisations."
-          : "Organisation locked. Weekly pull requests for each month are submitted to the primary organisation."}
-      </p>
-      {primary && secondary && !program.organisationsUnlocked ? (
-        <OrganisationChangeRequest programId={program.id} requested={program.organisationChangeRequested} />
+      {locked ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            disabled
+            className={`inline-flex h-10 items-center justify-center gap-2 border border-ink/20 px-4 text-sm font-medium disabled:opacity-100 dark:border-paper/20 ${buttonCorners} ${focusRing}`}
+          >
+            <LockIcon />
+            Locked
+          </button>
+          {primary && secondary ? <OrganisationChangeRequest programId={program.id} requested={program.organisationChangeRequested} /> : null}
+        </div>
       ) : null}
     </section>
   );
@@ -87,16 +98,10 @@ export function SprintSequence({ program }: { program: EnrolledProgramDetail }) 
         <p className="text-sm font-medium sm:text-base">{program.name}</p>
       </div>
 
-      <div className="flex flex-col gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Sprint Sequence</h1>
-        <p className="max-w-3xl text-sm leading-6 text-ink/75 dark:text-paper/75">
-          These sprints run in this order{program.spanLabel ? ` · ${program.spanLabel}` : ""}. Open a sprint to see its weeks. Qualification uses pull requests to your primary organisation. You have {program.gPoints} G-points.
-        </p>
+      <div className="grid items-stretch gap-6 lg:grid-cols-2">
+        <StudentOrganisations program={program} />
+        <Leaderboard program={program} />
       </div>
-
-      <StudentOrganisations program={program} />
-
-      <Leaderboard program={program} />
 
       <ol className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         <li>

@@ -3,26 +3,23 @@ import Image from "next/image";
 import { ContributionCalendar } from "@/components/student/contribution-calendar";
 import { GitHubGate } from "@/components/student/github-gate";
 import { ContributionTrend, ShareDonut } from "@/components/student/insight-charts";
+import { RecentActivity } from "@/components/student/recent-activity";
 import { RefreshInsights } from "@/components/student/refresh-insights";
 import { TextLink } from "@/components/student/text-link";
 import { focusRing } from "@/components/ui/styles";
 import { github, missingGitHubAccount } from "@/lib/github";
 import {
+  contributionsSince,
   languageShares,
   monthLabel,
   monthlyContributions,
   repositoryBreakdown,
+  STUDENT_ACTIVITY_FROM,
+  STUDENT_ACTIVITY_LABEL,
 } from "@/lib/student/insights";
 import { formatDay, formatTimestamp } from "@/lib/student/labels";
 
 const card = "rounded-2xl border border-ink/10 bg-white/50 p-4 sm:p-5 dark:border-paper/15 dark:bg-paper/[0.04]";
-
-function repoWebUrl(name: string): string | null {
-  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(name)) {
-    return null;
-  }
-  return `https://github.com/${name}`;
-}
 
 export async function GitHubInsights({ username }: { username: string | null }) {
   const updatedAt = formatTimestamp(new Date());
@@ -41,13 +38,15 @@ export async function GitHubInsights({ username }: { username: string | null }) 
     github.listRepositoryCatalog(username),
     github.getContributionCalendar(username),
     github.listPublicEvents(username),
-    github.getRecentPullRequests(username),
+    github.getRecentPullRequests(username, STUDENT_ACTIVITY_FROM),
   ]);
 
   const login = profile.ok ? profile.data.login : username;
+  const activityCalendar = calendar.ok ? contributionsSince(calendar.data) : null;
+  const activityEvents = events.ok ? events.data.filter((event) => event.createdAt.slice(0, 10) >= STUDENT_ACTIVITY_FROM) : [];
   const breakdown = repositories.ok ? repositoryBreakdown(repositories.data) : null;
   const languages = repositories.ok ? languageShares(repositories.data) : [];
-  const trend = calendar.ok ? monthlyContributions(calendar.data.days) : null;
+  const trend = activityCalendar ? monthlyContributions(activityCalendar.days) : null;
   const catalogNote =
     profile.ok && repositories.ok && repositories.data.length < profile.data.publicRepos
       ? repositories.data.length
@@ -71,12 +70,12 @@ export async function GitHubInsights({ username }: { username: string | null }) 
           <Stat label="Original" value={breakdown ? String(breakdown.original) : "—"} />
           <Stat label="Forked" value={breakdown ? String(breakdown.forked) : "—"} />
           <Stat
-            label="PRs (5 months)"
+            label="PRs"
             value={recentPulls.ok ? String(recentPulls.data.total) : "—"}
           />
           <Stat
-            label="Total contributions"
-            value={calendar.ok ? String(calendar.data.total) : "—"}
+            label="Contributions"
+            value={activityCalendar ? String(activityCalendar.total) : "—"}
           />
           <Stat label="Stars" value={breakdown ? String(breakdown.stars) : "—"} />
           <Stat label="Followers" value={profile.ok ? String(profile.data.followers) : "—"} />
@@ -96,8 +95,8 @@ export async function GitHubInsights({ username }: { username: string | null }) 
       <section className={card}>
         <h2 className="text-lg font-semibold">Contribution calendar</h2>
         <div className="mt-4">
-          {calendar.ok && calendar.data.days.length > 0 ? (
-            <ContributionCalendar calendar={calendar.data} />
+          {activityCalendar && activityCalendar.days.length > 0 ? (
+            <ContributionCalendar calendar={activityCalendar} />
           ) : calendar.ok ? (
             <p className="text-ink/75 dark:text-paper/75">
               GitHub returned no contribution days for this account.
@@ -114,7 +113,7 @@ export async function GitHubInsights({ username }: { username: string | null }) 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold">Contribution trend</h2>
           <p className="rounded-full border border-ink/15 px-3 py-1 text-sm dark:border-paper/20">
-            1 year
+            From {STUDENT_ACTIVITY_LABEL}
           </p>
         </div>
         <div className="mt-4">
@@ -173,14 +172,14 @@ export async function GitHubInsights({ username }: { username: string | null }) 
           </div>
         </section>
         <section className={card}>
-          <h2 className="text-lg font-semibold">Pull requests · last 5 months</h2>
+          <h2 className="text-lg font-semibold">Pull requests · from {STUDENT_ACTIVITY_LABEL}</h2>
           <div className="mt-4">
             {recentPulls.ok &&
             recentPulls.data.merged !== null &&
             recentPulls.data.open !== null &&
             recentPulls.data.closed !== null ? (
               <ShareDonut
-                title="Pull requests in the last 5 months"
+                title={`Pull requests from ${STUDENT_ACTIVITY_LABEL}`}
                 slices={[
                   { label: "Merged", count: recentPulls.data.merged },
                   { label: "Open", count: recentPulls.data.open },
@@ -189,16 +188,16 @@ export async function GitHubInsights({ username }: { username: string | null }) 
               />
             ) : (
               <p className="text-sm text-ink/70 dark:text-paper/70">
-                Pull request totals for the last 5 months are unavailable.
+                Pull request totals from {STUDENT_ACTIVITY_LABEL} are unavailable.
               </p>
             )}
           </div>
         </section>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
         <section className={card}>
-          <h2 className="text-lg font-semibold">Recent pull requests · last 5 months</h2>
+          <h2 className="text-lg font-semibold">Recent pull requests · from {STUDENT_ACTIVITY_LABEL}</h2>
           <div className="mt-4">
             {recentPulls.ok ? (
               recentPulls.data.pullRequests.length === 0 ? (
@@ -235,39 +234,12 @@ export async function GitHubInsights({ username }: { username: string | null }) 
           <h2 className="text-lg font-semibold">Recent activity</h2>
           <div className="mt-4">
             {events.ok ? (
-              events.data.length === 0 ? (
+              activityEvents.length === 0 ? (
                 <p className="text-ink/75 dark:text-paper/75">
-                  GitHub returned no public events for this account.
+                  GitHub returned no public events from {STUDENT_ACTIVITY_LABEL}.
                 </p>
               ) : (
-                <ul className="flex flex-col">
-                  {events.data.map((event) => {
-                    const href = repoWebUrl(event.repoName);
-                    return (
-                      <li
-                        key={event.id}
-                        className="flex items-start justify-between gap-3 border-t border-ink/10 py-3 first:border-t-0 first:pt-0 dark:border-paper/10"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-medium">{event.summary}</p>
-                          <p className="text-sm text-ink/70 dark:text-paper/70">{event.repoName}</p>
-                          <p className="text-sm text-ink/70 dark:text-paper/70">
-                            <time dateTime={event.createdAt}>{formatTimestamp(event.createdAt)}</time>
-                          </p>
-                        </div>
-                        {href ? (
-                          <a
-                            href={href}
-                            className={`rounded-sm text-sm text-moss-700 underline underline-offset-4 dark:text-moss-300 ${focusRing}`}
-                            aria-label={`Open ${event.repoName} on GitHub`}
-                          >
-                            Open
-                          </a>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
+                <RecentActivity events={activityEvents} />
               )
             ) : (
               <GitHubGate result={events}>{() => null}</GitHubGate>

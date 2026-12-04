@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useActionState, useEffect, useId, useRef, useState } from "react";
 
 import { approveMentorAction, deleteMentorAction, setMentorActiveAction } from "@/app/actions/superadmin";
-import { buttonCorners, focusRing } from "@/components/ui/styles";
+import { buttonCorners, controlClass, focusRing } from "@/components/ui/styles";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { accountLabel } from "@/lib/admin/labels";
+import { directoryMatches } from "@/lib/superadmin/directory-search";
 import type { ManagedMentor } from "@/lib/superadmin/mentor-model";
 
 const solidButton = `inline-flex h-10 items-center justify-center bg-zinc-950 px-4 text-sm font-medium text-white disabled:opacity-60 dark:bg-zinc-50 dark:text-zinc-950 ${buttonCorners} ${focusRing}`;
@@ -16,6 +19,12 @@ const approvalLabel = {
   PENDING: "Pending approval",
   APPROVED: "Approved",
   REJECTED: "Rejected",
+} as const;
+
+const kindLabel = {
+  GSOC: "GSOC mentor",
+  EXTERNAL_GSOC: "External GSOC mentor",
+  EX_GSOC: "Ex GSOC contributor",
 } as const;
 
 const registeredOn = new Intl.DateTimeFormat("en-IN", {
@@ -121,9 +130,21 @@ export function MentorDirectory({ mentors }: { mentors: ManagedMentor[] }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const deleteRef = useRef<HTMLDialogElement>(null);
   const deleteTitleId = useId();
+  const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ManagedMentor | null>(null);
   const selected = mentors.find((mentor) => mentor.id === selectedId) ?? null;
+  const visible = mentors.filter((mentor) =>
+    directoryMatches(query, [
+      `${mentor.firstName} ${mentor.lastName}`,
+      mentor.email,
+      mentor.employeeId ?? "",
+      mentor.mobileNumber ?? "",
+      mentor.githubUsername ?? "",
+      ...mentor.organisations.map((organisation) => organisation.name),
+      ...mentor.programs.map((program) => program.programName),
+    ]),
+  );
 
   function openDetails(mentor: ManagedMentor) {
     setSelectedId(mentor.id);
@@ -147,8 +168,30 @@ export function MentorDirectory({ mentors }: { mentors: ManagedMentor[] }) {
 
   return (
     <>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 tabIndex={-1} className={`text-3xl font-semibold tracking-tight ${focusRing}`}>
+          Mentor Management
+        </h1>
+        <label className={`flex h-11 w-72 max-w-full items-center gap-2 px-3 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-moss-700 dark:focus-within:outline-moss-300 ${controlClass}`}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8">
+            <circle cx="11" cy="11" r="6" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input
+            type="search"
+            value={query}
+            placeholder="Search mentors"
+            aria-label="Search mentors"
+            autoComplete="off"
+            onChange={(event) => setQuery(event.target.value)}
+            className="h-full min-w-0 flex-1 appearance-none bg-transparent outline-none"
+          />
+        </label>
+      </div>
       {mentors.length === 0 ? (
         <p className="text-sm text-ink/70 dark:text-paper/70">No mentors have registered yet.</p>
+      ) : visible.length === 0 ? (
+        <p className="text-sm text-ink/70 dark:text-paper/70">No mentors match this search.</p>
       ) : (
       <div className="overflow-x-auto">
         <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
@@ -158,21 +201,27 @@ export function MentorDirectory({ mentors }: { mentors: ManagedMentor[] }) {
               <th scope="col" className="px-3 py-3 font-medium">Email</th>
               <th scope="col" className="px-3 py-3 font-medium">Employee ID</th>
               <th scope="col" className="px-3 py-3 font-medium">Approval</th>
-              <th scope="col" className="px-3 py-3 font-medium">Access</th>
+              <th scope="col" className="px-3 py-3 font-medium">Status</th>
               <th scope="col" className="px-3 py-3 font-medium">Program</th>
               <th scope="col" className="px-3 py-3 font-medium">Details</th>
             </tr>
           </thead>
           <tbody>
-            {mentors.map((mentor) => (
+            {visible.map((mentor) => {
+              const status = accountLabel(mentor.active ? null : new Date());
+              return (
               <tr key={mentor.id} className="border-b border-ink/10 dark:border-paper/10">
                 <th scope="row" className="px-3 py-3 font-medium">
-                  {mentor.firstName} {mentor.lastName}
+                  <button type="button" className={`text-left underline underline-offset-4 ${focusRing}`} onClick={() => openDetails(mentor)}>
+                    {mentor.firstName} {mentor.lastName}
+                  </button>
                 </th>
                 <td className="px-3 py-3">{mentor.email}</td>
                 <td className="px-3 py-3">{mentor.employeeId ?? "Not provided"}</td>
                 <td className="px-3 py-3">{approvalLabel[mentor.approvalStatus]}</td>
-                <td className="px-3 py-3">{mentor.active ? "Active" : "Disabled"}</td>
+                <td className="px-3 py-3">
+                  <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+                </td>
                 <td className="px-3 py-3">
                   {mentor.programs.length === 0 ? (
                     "Not enrolled"
@@ -194,7 +243,8 @@ export function MentorDirectory({ mentors }: { mentors: ManagedMentor[] }) {
                   </button>
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -208,9 +258,13 @@ export function MentorDirectory({ mentors }: { mentors: ManagedMentor[] }) {
             <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
               <Detail label="Email" value={selected.email} />
               <Detail label="Employee ID" value={selected.employeeId ?? "Not provided"} />
+              <Detail label="Mobile number" value={selected.mobileNumber ?? "Not provided"} />
               <Detail label="GitHub username" value={selected.githubUsername ?? "Not linked"} />
+              <Detail label="Kind" value={kindLabel[selected.kind]} />
               <Detail label="Approval" value={approvalLabel[selected.approvalStatus]} />
               <Detail label="Access" value={selected.active ? "Can sign in after approval" : "Disabled"} />
+              <Detail label="Organisations" value={selected.organisations.map((organisation) => organisation.name).join(", ") || "None assigned"} />
+              <Detail label="Programs" value={selected.programs.map((program) => program.programName).join(", ") || "Not enrolled"} />
               <Detail label="Registered" value={registeredOn.format(new Date(selected.registeredAt))} />
             </dl>
             <div className="mt-6 flex flex-wrap gap-2">

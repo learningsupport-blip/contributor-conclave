@@ -12,12 +12,11 @@ export default async function StudentManagementPage() {
 
   return (
     <main className="flex flex-col gap-6">
-      <PageHeader
-        title="Student Management"
-        description="Students who registered. Deactivate an account before deleting it. Reactivate a deactivated account to let that student sign in again."
-      />
       {!students.ok ? (
-        <ErrorState title="Students unavailable" message={students.message} />
+        <>
+          <PageHeader title="Student Management" />
+          <ErrorState title="Students unavailable" message={students.message} />
+        </>
       ) : (
         <StudentTable
           students={students.data.map((student) => ({
@@ -26,6 +25,11 @@ export default async function StudentManagementPage() {
             email: student.email,
             university: student.universityName,
             batch: student.batch,
+            niatId: student.niatId,
+            mobileNumber: student.mobileNumber,
+            githubUsername: student.githubUsername,
+            productName: student.productName,
+            registeredAt: student.registeredAt,
             active: student.deactivatedAt === null,
           }))}
         />

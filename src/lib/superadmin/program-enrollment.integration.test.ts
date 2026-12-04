@@ -173,4 +173,85 @@ describe("program enrollment management", () => {
     expect((await setEnrolledStudentOrganisations(superadminId, programId, studentId, primary.id, secondary.id)).ok).toBe(false);
     expect((await removeStudentFromProgram(superadminId, programId, studentId)).ok).toBe(true);
   });
+
+  it("removes a mentor from their pods and keeps them as the previous pod mentor", async () => {
+    expect((await enrollStudentOnProgram(superadminId, programId, studentId)).ok).toBe(true);
+    expect((await enrollMentorOnProgram(superadminId, programId, mentorId)).ok).toBe(true);
+    const mentor = await db.user.findUniqueOrThrow({
+      where: { id: mentorId },
+      select: { mentorProfile: { select: { id: true } } },
+    });
+    const profileId = mentor.mentorProfile?.id;
+    expect(profileId).toBeTruthy();
+    if (!profileId) {
+      return;
+    }
+    const enrollment = await db.programEnrollment.findFirstOrThrow({
+      where: { programId, student: { userId: studentId } },
+      select: { id: true },
+    });
+    const organisation = await db.organisation.create({
+      data: {
+        name: `Program enrollment pod ${randomUUID()}`,
+        program: "GSOC",
+        websiteUrl: "https://pod.example",
+        repositoryUrl: "https://github.com/enrollment-pod",
+        technologies: ["React"],
+        approved: true,
+        createdById: superadminId,
+      },
+      select: { id: true },
+    });
+    const month = await db.programMonth.create({
+      data: {
+        programId,
+        monthNumber: 1,
+        sprintName: "Foundation Sprint",
+        calendarYear: 2026,
+        calendarMonth: 12,
+        startDay: 1,
+      },
+      select: { id: true },
+    });
+    const pod = await db.programPod.create({
+      data: {
+        programId,
+        monthId: month.id,
+        organisationId: organisation.id,
+        name: "POD 1",
+        weekNumber: 1,
+        mentorId: profileId,
+        createdById: superadminId,
+        students: { create: [{ enrollmentId: enrollment.id }] },
+      },
+      select: { id: true },
+    });
+    const session = await db.programSession.create({
+      data: {
+        programId,
+        monthId: month.id,
+        podId: pod.id,
+        audience: "POD",
+        name: "session 1",
+        startsAt: new Date("2026-12-02T10:00:00.000Z"),
+        meetingUrl: "https://meet.example/session",
+        createdById: superadminId,
+        mentors: { create: [{ mentorId: profileId }] },
+      },
+      select: { id: true },
+    });
+
+    const listed = await getProgramEnrollment(superadminId, programId);
+    const listedMentor = listed.ok ? listed.data.mentors.enrolled.find((person) => person.userId === mentorId) : undefined;
+    expect(listedMentor?.pods).toEqual([{ name: "POD 1", sprintName: "Foundation Sprint", weekNumber: 1 }]);
+
+    expect((await removeMentorFromProgram(superadminId, programId, mentorId)).ok).toBe(true);
+    await expect(db.programPod.findUnique({ where: { id: pod.id }, select: { mentorId: true } })).resolves.toEqual({ mentorId: null });
+    await expect(
+      db.programPodStudent.findUnique({ where: { podId_enrollmentId: { podId: pod.id, enrollmentId: enrollment.id } } }),
+    ).resolves.toMatchObject({ previousMentorId: profileId });
+    await expect(db.programSessionMentor.count({ where: { sessionId: session.id } })).resolves.toBe(0);
+    await expect(db.mentorProgramEnrollment.count({ where: { mentorId: profileId, programId } })).resolves.toBe(0);
+    expect((await removeStudentFromProgram(superadminId, programId, studentId)).ok).toBe(true);
+  });
 });

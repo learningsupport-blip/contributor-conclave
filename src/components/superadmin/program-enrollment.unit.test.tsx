@@ -124,4 +124,44 @@ describe("mentor program requirement", () => {
     expect(buttonNamed(container, "Save")).toBeUndefined();
     expect(container.textContent).toContain("Each mentor chooses 1 organisations");
   });
+
+  it("confirms the pod names before removing a mentor from the program", async () => {
+    if (!HTMLDialogElement.prototype.showModal) {
+      HTMLDialogElement.prototype.showModal = function showModal() {
+        this.open = true;
+      };
+    }
+    const container = await render(
+      <ProgramEnrollmentBoard
+        programId="program-1"
+        group="mentors"
+        studentCount={0}
+        mentorCount={1}
+        mentorOrganisationCount={2}
+        studentOrganisationCount={2}
+        organisations={[]}
+        enrollmentClosed={null}
+        students={{ enrolled: [], available: [] }}
+        mentors={{
+          enrolled: [
+            {
+              userId: "mentor-1",
+              name: "Debashis Nayak",
+              email: "debashis.nayak@nxtwave.co.in",
+              pods: [{ name: "POD 1", sprintName: "Foundation Sprint", weekNumber: 1 }],
+            },
+          ],
+          available: [],
+        }}
+      />,
+    );
+
+    await act(async () => {
+      buttonNamed(container, "Remove from program")?.click();
+    });
+    const dialog = [...container.querySelectorAll("dialog")].find((item) => item.open);
+    expect(dialog?.textContent).toContain("POD 1 · Foundation Sprint · Week 1");
+    expect(dialog?.textContent).toContain("previous pod mentor");
+    expect(buttonNamed(dialog ?? container, "Confirm remove")).toBeTruthy();
+  });
 });

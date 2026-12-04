@@ -10,6 +10,7 @@ export type ManagedMentor = {
   lastName: string;
   email: string;
   employeeId: string | null;
+  mobileNumber: string | null;
   githubUsername: string | null;
   approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
   kind: "GSOC" | "EXTERNAL_GSOC" | "EX_GSOC";

@@ -273,7 +273,7 @@ export function createGitHubService(options: GitHubServiceOptions = {}) {
     return { ok: true, data: parsed.data.totalCount };
   }
 
-  async function getRecentPullRequests(username: string): Promise<GitHubResult<GitHubRecentPullRequests>> {
+  async function getRecentPullRequests(username: string, sinceInput?: string): Promise<GitHubResult<GitHubRecentPullRequests>> {
     const login = normalizeGitHubUsername(username);
     if (!login) {
       return invalidUsername();
@@ -286,7 +286,7 @@ export function createGitHubService(options: GitHubServiceOptions = {}) {
 
     const sinceDate = new Date(now());
     sinceDate.setUTCMonth(sinceDate.getUTCMonth() - 5);
-    const since = sinceDate.toISOString().slice(0, 10);
+    const since = sinceInput ?? sinceDate.toISOString().slice(0, 10);
     const windowQuery = `author:${login} type:pr created:>=${since}`;
     const response = await client.request(
       `/search/issues?q=${encodeURIComponent(windowQuery)}&per_page=5&sort=updated&order=desc`,

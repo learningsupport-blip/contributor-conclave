@@ -20,6 +20,9 @@ const original = {
   pass: process.env.SMTP_PASS,
   fromEmail: process.env.SMTP_FROM_EMAIL,
   fromName: process.env.SMTP_FROM_NAME,
+  brevoKey: process.env.BREVO_API_KEY,
+  brevoSender: process.env.BREVO_SENDER_EMAIL,
+  brevoName: process.env.BREVO_SENDER_NAME,
 };
 
 afterEach(() => {
@@ -30,6 +33,9 @@ afterEach(() => {
     ["SMTP_PASS", original.pass],
     ["SMTP_FROM_EMAIL", original.fromEmail],
     ["SMTP_FROM_NAME", original.fromName],
+    ["BREVO_API_KEY", original.brevoKey],
+    ["BREVO_SENDER_EMAIL", original.brevoSender],
+    ["BREVO_SENDER_NAME", original.brevoName],
   ] as const) {
     if (value === undefined) {
       delete process.env[key];
@@ -113,6 +119,8 @@ describe("SMTP mail", () => {
     delete process.env.SMTP_USER;
     delete process.env.SMTP_PASS;
     delete process.env.SMTP_FROM_EMAIL;
+    delete process.env.BREVO_API_KEY;
+    delete process.env.BREVO_SENDER_EMAIL;
     let called = false;
     const result = await sendSmtpEmail(
       { to: "student@example.com", subject: "Code", text: "123456" },
@@ -122,6 +130,39 @@ describe("SMTP mail", () => {
     );
     expect(result).toEqual({ ok: false, unconfigured: true });
     expect(called).toBe(false);
+  });
+
+  it("sends through the Brevo API when SMTP credentials are not set", async () => {
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASS;
+    delete process.env.SMTP_FROM_EMAIL;
+    process.env.BREVO_API_KEY = "test-key";
+    process.env.BREVO_SENDER_EMAIL = "noreply@contributors-conclave.app";
+    process.env.BREVO_SENDER_NAME = "Contributor Conclave";
+    const calls: { url: string; key: string; body: { sender?: { email?: string }; textContent?: string } }[] = [];
+    const previous = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      calls.push({
+        url: String(input),
+        key: new Headers(init?.headers).get("api-key") ?? "",
+        body: JSON.parse(String(init?.body)) as { sender?: { email?: string }; textContent?: string },
+      });
+      return new Response("{}", { status: 201 });
+    };
+    try {
+      const result = await sendSmtpEmail({
+        to: "student@example.com",
+        subject: "Code",
+        text: "Your sign-up code is 123456.",
+      });
+      expect(result).toEqual({ ok: true });
+      expect(calls[0]?.url).toBe("https://api.brevo.com/v3/smtp/email");
+      expect(calls[0]?.key).toBe("test-key");
+      expect(calls[0]?.body.sender?.email).toBe("noreply@contributors-conclave.app");
+      expect(calls[0]?.body.textContent).toContain("123456");
+    } finally {
+      globalThis.fetch = previous;
+    }
   });
 
   it("returns ok: false when the SMTP relay rejects the message", async () => {

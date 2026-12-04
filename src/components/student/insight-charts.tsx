@@ -118,7 +118,7 @@ export function ContributionTrend({ months }: { months: MonthTotal[] }) {
     <div className="overflow-x-auto">
       <svg
         viewBox={`0 0 ${width} ${height}`}
-        className="min-w-[36rem] w-full"
+        className="w-full"
         role="img"
         aria-label={
           months.length === 0

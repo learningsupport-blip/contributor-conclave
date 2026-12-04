@@ -18,6 +18,21 @@ export type MonthTotal = {
   count: number;
 };
 
+/** Student GitHub activity starts with November 2026. */
+export const STUDENT_ACTIVITY_FROM = "2026-11-01";
+export const STUDENT_ACTIVITY_LABEL = "November 2026";
+
+export function contributionsSince(
+  calendar: { total: number; days: GitHubContributionDay[] },
+  from = STUDENT_ACTIVITY_FROM,
+): { total: number; days: GitHubContributionDay[] } {
+  const days = calendar.days.filter((day) => day.date >= from);
+  return {
+    total: days.reduce((sum, day) => sum + day.count, 0),
+    days,
+  };
+}
+
 export function repositoryBreakdown(repositories: GitHubRepository[]): RepositoryBreakdown {
   return {
     original: repositories.filter((repository) => !repository.isFork).length,

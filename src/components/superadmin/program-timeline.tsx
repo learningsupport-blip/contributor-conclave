@@ -300,7 +300,7 @@ function ProgramDetails({
 
   return (
     <section className="border border-ink/20 p-4 sm:p-6 dark:border-paper/20">
-      <form action={formAction} className="flex flex-col gap-5">
+      <form id="program-details" action={formAction} className="flex flex-col gap-5">
         <input type="hidden" name="programId" value={program.id} />
         <div className="grid items-stretch gap-4 lg:grid-cols-2">
           <div className="flex flex-col gap-5">
@@ -338,7 +338,12 @@ function ProgramDetails({
           </Link>
         </div>
         <ProductChoices products={products} selected={selected} errors={state?.fieldErrors?.productIds} />
-        <OrganisationChoices organisations={organisations} selected={linkedOrganisations} errors={state?.fieldErrors?.organisationIds} />
+        <OrganisationChoices
+          formId="program-details"
+          organisations={organisations}
+          selected={linkedOrganisations}
+          errors={state?.fieldErrors?.organisationIds}
+        />
         {state?.saved ? <p className="text-sm text-ink/70 dark:text-paper/70">Saved.</p> : null}
         <FormError message={state?.formError} />
         {program.timelineError ? <FormError message={program.timelineError} /> : null}

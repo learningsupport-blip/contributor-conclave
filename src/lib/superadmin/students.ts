@@ -12,6 +12,11 @@ export type ManagedStudent = {
   email: string;
   universityName: string;
   batch: string;
+  niatId: string | null;
+  mobileNumber: string | null;
+  githubUsername: string | null;
+  productName: string | null;
+  registeredAt: string;
   deactivatedAt: Date | null;
 };
 
@@ -31,7 +36,19 @@ export async function listManagedStudents(actorId: string): Promise<AdminSuccess
       lastName: true,
       email: true,
       deactivatedAt: true,
-      studentProfile: { select: { universityName: true, batch: true } },
+      createdAt: true,
+      githubAccount: { select: { username: true } },
+      studentProfile: {
+        select: {
+          universityName: true,
+          batch: true,
+          niatId: true,
+          mobileNumber: true,
+          universityRef: { select: { name: true } },
+          batchRef: { select: { year: true } },
+          product: { select: { name: true } },
+        },
+      },
     },
   });
 
@@ -42,8 +59,13 @@ export async function listManagedStudents(actorId: string): Promise<AdminSuccess
       firstName: student.firstName,
       lastName: student.lastName,
       email: student.email,
-      universityName: student.studentProfile?.universityName ?? "",
-      batch: student.studentProfile?.batch ?? "",
+      universityName: student.studentProfile?.universityRef?.name || student.studentProfile?.universityName || "",
+      batch: student.studentProfile?.batchRef?.year || student.studentProfile?.batch || "",
+      niatId: student.studentProfile?.niatId ?? null,
+      mobileNumber: student.studentProfile?.mobileNumber ?? null,
+      githubUsername: student.githubAccount?.username ?? null,
+      productName: student.studentProfile?.product?.name ?? null,
+      registeredAt: student.createdAt.toISOString(),
       deactivatedAt: student.deactivatedAt,
     })),
   };

@@ -27,10 +27,10 @@ function level(count: number, max: number): number {
 
 export function ContributionCalendar({ calendar }: { calendar: GitHubContributionCalendar }) {
   const max = calendar.days.reduce((highest, day) => Math.max(highest, day.count), 0);
-  const totalLabel = `${calendar.total} ${calendar.total === 1 ? "contribution" : "contributions"} in the last year`;
+  const totalLabel = `${calendar.total} ${calendar.total === 1 ? "contribution" : "contributions"} from November 2026`;
 
   return (
-    <figure className="flex flex-col gap-4">
+    <figure className="relative flex flex-col gap-4">
       <figcaption className="flex flex-wrap items-end justify-between gap-3 text-sm text-ink/80 dark:text-paper/80">
         <span>{totalLabel}. Each square is one day. Darker green means more contributions that day.</span>
         <span className="inline-flex items-center gap-1 text-xs">
@@ -63,25 +63,27 @@ export function ContributionCalendar({ calendar }: { calendar: GitHubContributio
           </div>
         </div>
       </div>
-      <table className="sr-only">
-        <caption>Daily contributions</caption>
-        <thead>
-          <tr>
-            <th scope="col">Date</th>
-            <th scope="col">Contributions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {calendar.days.map((day) => (
-            <tr key={day.date}>
-              <th scope="row">
-                <time dateTime={day.date}>{day.date}</time>
-              </th>
-              <td>{day.count}</td>
+      <div className="absolute size-px overflow-clip">
+        <table className="sr-only">
+          <caption>Daily contributions</caption>
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              <th scope="col">Contributions</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {calendar.days.map((day) => (
+              <tr key={day.date}>
+                <th scope="row">
+                  <time dateTime={day.date}>{day.date}</time>
+                </th>
+                <td>{day.count}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }

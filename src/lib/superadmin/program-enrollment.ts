@@ -15,6 +15,10 @@ export type EnrollmentPerson = {
   email: string;
 };
 
+export type EnrolledMentor = EnrollmentPerson & {
+  pods: { name: string; sprintName: string; weekNumber: number }[];
+};
+
 export type EnrolledStudent = EnrollmentPerson & {
   organisationsUnlocked: boolean;
   organisationChangeRequested: boolean;
@@ -31,7 +35,7 @@ export type ProgramEnrollmentBoard = {
   organisations: { id: string; name: string }[];
   enrollmentClosed: string | null;
   students: { enrolled: EnrolledStudent[]; available: EnrollmentPerson[] };
-  mentors: { enrolled: EnrollmentPerson[]; available: EnrollmentPerson[] };
+  mentors: { enrolled: EnrolledMentor[]; available: EnrollmentPerson[] };
 };
 
 function personName(firstName: string, lastName: string): string {
@@ -101,7 +105,18 @@ export async function getProgramEnrollment(
       where: { programId },
       orderBy: { mentor: { user: { lastName: "asc" } } },
       take: 200,
-      select: { mentor: { select: { user: { select: { id: true, firstName: true, lastName: true, email: true } } } } },
+      select: {
+        mentor: {
+          select: {
+            user: { select: { id: true, firstName: true, lastName: true, email: true } },
+            pods: {
+              where: { programId },
+              orderBy: [{ month: { monthNumber: "asc" } }, { weekNumber: "asc" }, { name: "asc" }],
+              select: { name: true, weekNumber: true, month: { select: { sprintName: true } } },
+            },
+          },
+        },
+      },
     }),
     db.user.findMany({
       where: {
@@ -156,6 +171,11 @@ export async function getProgramEnrollment(
           userId: enrollment.mentor.user.id,
           name: personName(enrollment.mentor.user.firstName, enrollment.mentor.user.lastName),
           email: enrollment.mentor.user.email,
+          pods: enrollment.mentor.pods.map((pod) => ({
+            name: pod.name,
+            sprintName: pod.month.sprintName,
+            weekNumber: pod.weekNumber,
+          })),
         })),
         available: availableMentors.map((mentor) => ({
           userId: mentor.id,
@@ -292,7 +312,22 @@ export async function removeMentorFromProgram(
     return adminInvalid("This mentor is not enrolled in this program.");
   }
   const organisationIds = enrollment.organisations.map((organisation) => organisation.organisationId);
+  const pods = await db.programPod.findMany({
+    where: { programId, mentorId: enrollment.mentorId },
+    select: { id: true },
+  });
+  const podIds = pods.map((pod) => pod.id);
   await db.$transaction(async (tx) => {
+    if (podIds.length > 0) {
+      await tx.programPodStudent.updateMany({
+        where: { podId: { in: podIds } },
+        data: { previousMentorId: enrollment.mentorId },
+      });
+      await tx.programPod.updateMany({ where: { id: { in: podIds } }, data: { mentorId: null } });
+    }
+    await tx.programSessionMentor.deleteMany({
+      where: { mentorId: enrollment.mentorId, session: { programId } },
+    });
     if (organisationIds.length > 0) {
       await tx.mentorOrganisation.deleteMany({ where: { mentorId: enrollment.mentorId, organisationId: { in: organisationIds } } });
     }

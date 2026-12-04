@@ -47,8 +47,9 @@ export type ProgramPodRecord = {
   weekNumber: number;
   organisationId: string;
   organisationName: string;
-  mentorId: string;
+  mentorId: string | null;
   mentorName: string;
+  previousMentorNames: string[];
   discordUrl: string | null;
   enrollmentIds: string[];
 };
@@ -294,7 +295,12 @@ export async function getProgram(actorId: string, programId: string): Promise<Ad
               mentorId: true,
               organisation: { select: { name: true } },
               mentor: { select: { user: { select: { firstName: true, lastName: true } } } },
-              students: { select: { enrollmentId: true } },
+              students: {
+                select: {
+                  enrollmentId: true,
+                  previousMentor: { select: { user: { select: { firstName: true, lastName: true } } } },
+                },
+              },
             },
           },
           sessions: {
@@ -360,7 +366,14 @@ export async function getProgram(actorId: string, programId: string): Promise<Ad
           organisationId: pod.organisationId,
           organisationName: pod.organisation.name,
           mentorId: pod.mentorId,
-          mentorName: `${pod.mentor.user.firstName} ${pod.mentor.user.lastName}`,
+          mentorName: pod.mentor ? `${pod.mentor.user.firstName} ${pod.mentor.user.lastName}` : "No mentor assigned",
+          previousMentorNames: [
+            ...new Set(
+              pod.students.flatMap((student) =>
+                student.previousMentor ? [`${student.previousMentor.user.firstName} ${student.previousMentor.user.lastName}`] : [],
+              ),
+            ),
+          ],
           discordUrl: pod.discordUrl,
           enrollmentIds: pod.students.map((student) => student.enrollmentId),
         })),

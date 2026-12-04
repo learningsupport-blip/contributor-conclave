@@ -12,11 +12,14 @@ export default async function MentorManagementPage() {
 
   return (
     <main className="flex flex-col gap-6">
-      <PageHeader
-        title="Mentor Management"
-        description="Approve a mentor. They choose organisations from the programs they enroll in."
-      />
-      {!mentors.ok ? <ErrorState title="Mentors unavailable" message={mentors.message} /> : <MentorDirectory mentors={mentors.data} />}
+      {!mentors.ok ? (
+        <>
+          <PageHeader title="Mentor Management" />
+          <ErrorState title="Mentors unavailable" message={mentors.message} />
+        </>
+      ) : (
+        <MentorDirectory mentors={mentors.data} />
+      )}
     </main>
   );
 }

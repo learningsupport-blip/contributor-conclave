@@ -25,6 +25,28 @@ describe("pull request organisation match", () => {
     ).toBe(true);
   });
 
+  it("accepts a Mifos pull request on the openMF GitHub account", () => {
+    expect(
+      pullRequestMatchesOrganisation({
+        organisationName: "The Mifos Initiative",
+        websiteUrl: "https://mifos.org/",
+        repositoryUrl: "https://github.com/openMF",
+        repository: "openMF/mcp-mifosx",
+      }),
+    ).toBe(true);
+  });
+
+  it("rejects a Mifos pull request when only the website is stored", () => {
+    expect(
+      pullRequestMatchesOrganisation({
+        organisationName: "The Mifos Initiative",
+        websiteUrl: "https://mifos.org/",
+        repositoryUrl: "https://mifos.org/",
+        repository: "openMF/mcp-mifosx",
+      }),
+    ).toBe(false);
+  });
+
   it("rejects a pull request from a different account", () => {
     expect(
       pullRequestMatchesOrganisation({

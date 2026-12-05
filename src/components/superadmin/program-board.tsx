@@ -90,7 +90,13 @@ export function ProgramBoard({
                   <p>Ends at {program.endLabel}</p>
                 </div>
                 <ProgramActiveToggle programId={program.id} programName={program.name} active={program.active} />
-                <div className="mt-auto flex justify-end">
+                <div className="mt-auto flex justify-end gap-2">
+                  <Link
+                    href={`/superadmin/programs/${program.id}/analysis`}
+                    className={`inline-flex h-9 items-center justify-center border border-ink/20 px-3 text-sm font-medium dark:border-paper/25 ${buttonCorners} ${focusRing}`}
+                  >
+                    Analysis
+                  </Link>
                   <Link
                     href={`/superadmin/programs/${program.id}`}
                     className={`inline-flex h-9 items-center justify-center border border-ink/20 px-3 text-sm font-medium dark:border-paper/25 ${buttonCorners} ${focusRing}`}

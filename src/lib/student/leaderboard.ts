@@ -1,9 +1,11 @@
-import { repositoryMatchesOrganisation } from "@/lib/student/program-organisations";
+import { organisationAcceptsRepository } from "@/lib/student/program-organisations";
 
 type OrganisationTarget = {
   name: string;
   websiteUrl: string;
   repositoryUrl: string;
+  umbrella?: boolean;
+  githubLinks?: { repositoryUrl: string }[];
   projects: { websiteUrl: string; repositoryUrl: string }[];
 };
 
@@ -19,16 +21,7 @@ export type LeaderboardRow = LeaderboardScore & {
 };
 
 function matchesOrganisation(repository: string, organisation: OrganisationTarget): boolean {
-  return (
-    repositoryMatchesOrganisation(repository, organisation) ||
-    organisation.projects.some((project) =>
-      repositoryMatchesOrganisation(repository, {
-        name: organisation.name,
-        websiteUrl: project.websiteUrl,
-        repositoryUrl: project.repositoryUrl,
-      }),
-    )
-  );
+  return organisationAcceptsRepository(repository, organisation);
 }
 
 /** Raised pull requests in the student's organisations, plus Pre Month Prep. A pull request counts once. G-points are the merged ones. */

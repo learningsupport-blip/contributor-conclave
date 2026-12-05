@@ -4,7 +4,7 @@ import { github as defaultGitHub } from "@/lib/github/service";
 import type { GitHubResult, ValidatedPullRequest } from "@/lib/github/types";
 import { db } from "@/lib/db";
 import { logError } from "@/lib/log";
-import { gsocOrganisationWhere, repositoryMatchesOrganisation } from "@/lib/student/program-organisations";
+import { gsocOrganisationWhere, organisationAcceptsRepository } from "@/lib/student/program-organisations";
 import { getEnrolledProgram } from "@/lib/student/programs";
 import { canonicalSubmission, pullRequestAuthorMatches } from "@/lib/student/submission-schema";
 import { weekAssignmentError } from "@/lib/student/week-assignment-rules";
@@ -59,6 +59,8 @@ async function primaryRepositoryError(userId: string, programId: string, reposit
               name: true,
               websiteUrl: true,
               repositoryUrl: true,
+              umbrella: true,
+              githubLinks: { select: { repositoryUrl: true } },
               projects: { select: { websiteUrl: true, repositoryUrl: true } },
             },
           },
@@ -70,15 +72,7 @@ async function primaryRepositoryError(userId: string, programId: string, reposit
   if (!organisation) {
     return "Choose a primary organisation before submitting a pull request.";
   }
-  const allowed =
-    repositoryMatchesOrganisation(repository, organisation) ||
-    organisation.projects.some((project) =>
-      repositoryMatchesOrganisation(repository, {
-        name: organisation.name,
-        websiteUrl: project.websiteUrl,
-        repositoryUrl: project.repositoryUrl,
-      }),
-    );
+  const allowed = organisationAcceptsRepository(repository, organisation);
   if (!allowed) {
     return "Submit a pull request to your primary organisation.";
   }

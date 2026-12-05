@@ -65,28 +65,15 @@ function SessionRow({ session }: { session: EnrolledSession }) {
 
 export function SprintWeeks({
   programId,
-  programName,
   sprint,
   today,
 }: {
   programId: string;
-  programName: string;
   sprint: EnrolledMonth;
   today: string;
 }) {
   return (
     <div className="flex flex-col gap-10">
-      <div className="flex items-center gap-3 border-b border-ink/15 pb-4 dark:border-paper/15">
-        <Link
-          href={`/student/programs/${programId}`}
-          aria-label="Back to sprint sequence"
-          className={`inline-flex size-9 items-center justify-center border border-ink/20 dark:border-paper/25 ${buttonCorners} ${focusRing}`}
-        >
-          <span aria-hidden="true">←</span>
-        </Link>
-        <p className="text-sm font-medium sm:text-base">{programName}</p>
-      </div>
-
       <section id="sprint-weeks" className="flex flex-col gap-4" aria-labelledby="sprint-weeks-heading">
         <h1 id="sprint-weeks-heading" className="text-lg font-medium">
           Weeks
@@ -127,7 +114,6 @@ export function SprintWeeks({
 export function WeekSessions({
   programId,
   sprintId,
-  programName,
   weekNumber,
   weekLabel,
   target,
@@ -137,7 +123,6 @@ export function WeekSessions({
 }: {
   programId: string;
   sprintId: string;
-  programName: string;
   weekNumber: number;
   weekLabel: string;
   target: number;
@@ -147,16 +132,6 @@ export function WeekSessions({
 }) {
   return (
     <div className="flex flex-col gap-10">
-      <div className="flex items-center gap-3 border-b border-ink/15 pb-4 dark:border-paper/15">
-        <Link
-          href={`/student/programs/${programId}/sprints/${sprintId}`}
-          aria-label="Back to weeks"
-          className={`inline-flex size-9 items-center justify-center border border-ink/20 dark:border-paper/25 ${buttonCorners} ${focusRing}`}
-        >
-          <span aria-hidden="true">←</span>
-        </Link>
-        <p className="text-sm font-medium sm:text-base">{programName}</p>
-      </div>
       <section className="flex flex-col gap-4" aria-labelledby="week-sessions-heading">
         <div>
           <h1 id="week-sessions-heading" className="text-lg font-medium">

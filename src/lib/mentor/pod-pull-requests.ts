@@ -62,6 +62,8 @@ async function mentorPods(mentorId: string, programId: string): Promise<PodMatch
           name: true,
           websiteUrl: true,
           repositoryUrl: true,
+          umbrella: true,
+          githubLinks: { select: { repositoryUrl: true } },
           projects: { select: { websiteUrl: true, repositoryUrl: true }, take: 40 },
         },
       },
@@ -85,6 +87,13 @@ async function mentorPods(mentorId: string, programId: string): Promise<PodMatch
         websiteUrl: project.websiteUrl,
         repositoryUrl: project.repositoryUrl,
       })),
+      ...(pod.organisation.umbrella
+        ? pod.organisation.githubLinks.map((link) => ({
+            name: pod.organisation.name,
+            websiteUrl: "",
+            repositoryUrl: link.repositoryUrl,
+          }))
+        : []),
     ],
   }));
 }

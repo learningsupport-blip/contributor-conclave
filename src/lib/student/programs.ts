@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { gsocOrganisationWhere, repositoryMatchesOrganisation } from "@/lib/student/program-organisations";
+import { gsocOrganisationWhere, organisationAcceptsRepository } from "@/lib/student/program-organisations";
 import { mergeRate, reselectionIsOpen, type OrganisationRoleName } from "@/lib/student/program-enrollment-shared";
 import { rankLeaderboard, scoreContributions, type LeaderboardRow } from "@/lib/student/leaderboard";
 import { qualifySprint, sprintIsLocked } from "@/lib/student/sprint-qualification";
@@ -126,6 +126,8 @@ type OrganisationTarget = {
   role: OrganisationRoleName;
   websiteUrl: string;
   repositoryUrl: string;
+  umbrella?: boolean;
+  githubLinks?: { repositoryUrl: string }[];
   projects: { websiteUrl: string; repositoryUrl: string }[];
 };
 
@@ -134,6 +136,8 @@ const organisationSelect = {
   name: true,
   websiteUrl: true,
   repositoryUrl: true,
+  umbrella: true,
+  githubLinks: { select: { repositoryUrl: true } },
   projects: { select: { websiteUrl: true, repositoryUrl: true } },
 } as const;
 
@@ -149,18 +153,16 @@ function completeEnrollment(userId: string) {
 
 function matchesOrganisation(
   repository: string,
-  organisation: { name: string; websiteUrl: string; repositoryUrl: string; projects: { websiteUrl: string; repositoryUrl: string }[] },
+  organisation: {
+    name: string;
+    websiteUrl: string;
+    repositoryUrl: string;
+    umbrella?: boolean;
+    githubLinks?: { repositoryUrl: string }[];
+    projects: { websiteUrl: string; repositoryUrl: string }[];
+  },
 ): boolean {
-  return (
-    repositoryMatchesOrganisation(repository, organisation) ||
-    organisation.projects.some((project) =>
-      repositoryMatchesOrganisation(repository, {
-        name: organisation.name,
-        websiteUrl: project.websiteUrl,
-        repositoryUrl: project.repositoryUrl,
-      }),
-    )
-  );
+  return organisationAcceptsRepository(repository, organisation);
 }
 
 function standingsFor(
@@ -303,6 +305,21 @@ export async function listEnrolledPrograms(userId: string): Promise<EnrolledProg
       active: program.active,
     };
   });
+}
+
+export function programIdFromStudentPath(pathname: string): string | null {
+  const match = pathname.match(
+    /^\/student\/programs\/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})(?:\/|$)/i,
+  );
+  return match?.[1] ?? null;
+}
+
+export async function enrolledProgramName(userId: string, programId: string): Promise<string | null> {
+  const program = await db.program.findFirst({
+    where: { id: programId, enrollments: { some: { student: { userId } } } },
+    select: { name: true },
+  });
+  return program?.name ?? null;
 }
 
 export async function getEnrolledProgram(userId: string, programId: string): Promise<EnrolledProgramDetail | null> {

@@ -7,6 +7,7 @@ import { ThemeSync } from "@/components/shell/theme-sync";
 import { navForSignedInUser, showsWorkspaceSidebar } from "@/components/shell/workspace-items";
 import { buttonCorners, focusRing } from "@/components/ui/styles";
 import { getCurrentUser } from "@/lib/auth/session";
+import { enrolledProgramName, programIdFromStudentPath } from "@/lib/student/programs";
 import { readAuthorProfile } from "@/lib/site/author";
 import { MENTOR_PROFILE_COMPLETION_PATH, mentorProfileGate } from "@/lib/mentor/profile-completion";
 import { PROFILE_COMPLETION_PATH, profileCompletionAllows, studentProfileGate } from "@/lib/student/profile-completion";
@@ -55,6 +56,8 @@ export default async function RootLayout({
       ? null
       : navForSignedInUser(user.role, user.screens);
   const theme = parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+  const programId = user?.role === "STUDENT" ? programIdFromStudentPath(pathname) : null;
+  const programName = user && programId ? await enrolledProgramName(user.id, programId) : null;
 
   return (
     <html
@@ -74,7 +77,7 @@ export default async function RootLayout({
           <RouteFocus />
         </Suspense>
         <RequestRecorder user={user} />
-        <Navbar user={user} theme={theme} items={sidebarItems} lockNavigation={profileLocked} />
+        <Navbar user={user} theme={theme} items={sidebarItems} lockNavigation={profileLocked} programName={programName} />
         <div className="flex min-h-0 flex-1">
           {sidebarItems ? <Sidebar label="Account" items={sidebarItems} /> : null}
           <div id="content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">

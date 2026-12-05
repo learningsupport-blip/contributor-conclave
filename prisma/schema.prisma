@@ -496,19 +496,22 @@ model Notification {
 
 /// An open-source organisation recorded by a super admin. Program and technology lists can grow later.
 model Organisation {
-  id            String   @id @default(uuid()) @db.Uuid
-  name          String
-  program       String
-  websiteUrl    String   @map("website_url")
-  repositoryUrl String   @map("repository_url")
-  technologies  String[]
-  approved      Boolean  @default(true)
-  custom        Boolean  @default(false)
-  createdById   String   @map("created_by_id") @db.Uuid
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
+  id                  String   @id @default(uuid()) @db.Uuid
+  name                String
+  program             String
+  websiteUrl          String   @map("website_url")
+  repositoryUrl       String   @map("repository_url")
+  repositoryUrlLocked Boolean  @default(false) @map("repository_url_locked")
+  umbrella            Boolean  @default(false)
+  technologies        String[]
+  approved            Boolean  @default(true)
+  custom              Boolean  @default(false)
+  createdById         String   @map("created_by_id") @db.Uuid
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
 
   createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  githubLinks OrganisationGithubLink[]
   projects  Project[]
   mentorAssignments MentorOrganisation[]
   raisedPullRequests MentorRaisedPullRequest[]
@@ -522,6 +525,20 @@ model Organisation {
   @@index([approved])
   @@index([createdAt])
   @@map("organisations")
+}
+
+/// Extra GitHub accounts accepted for an umbrella organisation.
+model OrganisationGithubLink {
+  id             String   @id @default(uuid()) @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  repositoryUrl  String   @map("repository_url")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@unique([organisationId, repositoryUrl])
+  @@index([organisationId])
+  @@map("organisation_github_links")
 }
 
 /// An approved organisation given to one mentor by a super admin.

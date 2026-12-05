@@ -29,7 +29,6 @@ export default async function StudentSprintPage({ params }: { params: Promise<{ 
     <main>
       <SprintWeeks
         programId={program.id}
-        programName={program.name}
         sprint={sprint}
         today={program.today}
       />

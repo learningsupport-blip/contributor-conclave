@@ -7,7 +7,7 @@ import { github as defaultGitHub } from "@/lib/github/service";
 import type { GitHubResult, ValidatedPullRequest } from "@/lib/github/types";
 import { logError } from "@/lib/log";
 import { requireMentorActor } from "@/lib/mentor/access";
-import { repositoryMatchesOrganisation } from "@/lib/student/program-organisations";
+import { organisationAcceptsRepository } from "@/lib/student/program-organisations";
 import { canonicalSubmission, pullRequestAuthorMatches } from "@/lib/student/submission-schema";
 import { sprintCalendarDay } from "@/lib/student/week-assignment";
 import { PREP_PULL_REQUESTS, prepRaisedInWindow, prepWindow, type PrepWindow } from "@/lib/superadmin/program-schedule";
@@ -54,6 +54,8 @@ const organisationSelect = {
   name: true,
   websiteUrl: true,
   repositoryUrl: true,
+  umbrella: true,
+  githubLinks: { select: { repositoryUrl: true } },
   projects: { select: { websiteUrl: true, repositoryUrl: true } },
 } as const;
 
@@ -247,15 +249,7 @@ export async function submitPrepPullRequest(
     return fieldError("Enter a GitHub pull request URL, such as https://github.com/owner/repo/pull/1.");
   }
 
-  const allowed =
-    repositoryMatchesOrganisation(canonical.repository, organisation) ||
-    organisation.projects.some((project) =>
-      repositoryMatchesOrganisation(canonical.repository, {
-        name: organisation.name,
-        websiteUrl: project.websiteUrl,
-        repositoryUrl: project.repositoryUrl,
-      }),
-    );
+  const allowed = organisationAcceptsRepository(canonical.repository, organisation);
   if (!allowed) {
     return fieldError("Submit a pull request to the organisation you selected.");
   }

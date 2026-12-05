@@ -40,7 +40,7 @@ export function CreateCustomOrganisation() {
           dialogRef.current?.showModal();
           titleRef.current?.focus();
         }}
-        className={`inline-flex h-11 items-center justify-center border border-ink bg-ink px-4 text-sm font-medium text-paper dark:border-paper dark:bg-paper dark:text-ink ${buttonCorners} ${focusRing}`}
+        className={`inline-flex h-10 items-center justify-center border border-ink bg-ink px-4 text-sm font-medium text-paper dark:border-paper dark:bg-paper dark:text-ink ${buttonCorners} ${focusRing}`}
       >
         Create a Custom Organisation
       </button>

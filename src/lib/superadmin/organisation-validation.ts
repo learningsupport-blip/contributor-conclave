@@ -33,30 +33,32 @@ export function repositoryUrl(label: string) {
   }, { error: "Enter a github.com or gitlab.com URL." });
 }
 
+export const githubAccountUrlSchema = z
+  .string()
+  .trim()
+  .min(1, { error: "Enter an organisation GitHub link." })
+  .max(300, { error: "Organisation GitHub link must be 300 characters or fewer." })
+  .refine((value) => {
+    try {
+      const url = new URL(value);
+      const host = url.hostname.replace(/^www\./, "");
+      if ((url.protocol !== "http:" && url.protocol !== "https:") || host !== "github.com") {
+        return false;
+      }
+      const owner = url.pathname.split("/").filter(Boolean)[0] ?? "";
+      return /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(owner);
+    } catch {
+      return false;
+    }
+  }, { error: "Enter a GitHub organisation link, such as https://github.com/owner." });
+
 export const customOrganisationSchema = z.object({
   name: z
     .string()
     .trim()
     .min(1, { error: "Enter an organisation name." })
     .max(120, { error: "Organisation name must be 120 characters or fewer." }),
-  repositoryUrl: z
-    .string()
-    .trim()
-    .min(1, { error: "Enter an organisation GitHub link." })
-    .max(300, { error: "Organisation GitHub link must be 300 characters or fewer." })
-    .refine((value) => {
-      try {
-        const url = new URL(value);
-        const host = url.hostname.replace(/^www\./, "");
-        if ((url.protocol !== "http:" && url.protocol !== "https:") || host !== "github.com") {
-          return false;
-        }
-        const owner = url.pathname.split("/").filter(Boolean)[0] ?? "";
-        return /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(owner);
-      } catch {
-        return false;
-      }
-    }, { error: "Enter a GitHub organisation link, such as https://github.com/owner." }),
+  repositoryUrl: githubAccountUrlSchema,
 });
 
 export const organisationSchema = z.object({

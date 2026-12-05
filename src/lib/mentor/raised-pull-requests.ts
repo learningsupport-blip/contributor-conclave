@@ -8,7 +8,7 @@ import { canonicalSubmission, pullRequestAuthorMatches } from "@/lib/student/sub
 import { db } from "@/lib/db";
 import { logError } from "@/lib/log";
 import { mentorInvalid, requireMentorActor, type MentorError, type MentorSuccess } from "@/lib/mentor/access";
-import { pullRequestMatchesOrganisation } from "@/lib/mentor/organisation-pull-request";
+import { organisationAcceptsRepository } from "@/lib/student/program-organisations";
 import {
   averageScore,
   formatScore,
@@ -235,7 +235,14 @@ export async function submitMentorRaisedPullRequest(
       approved: true,
       mentorAssignments: { some: { mentorId: mentor.id } },
     },
-    select: { id: true, name: true, websiteUrl: true, repositoryUrl: true },
+    select: {
+      id: true,
+      name: true,
+      websiteUrl: true,
+      repositoryUrl: true,
+      umbrella: true,
+      githubLinks: { select: { repositoryUrl: true } },
+    },
   });
   if (!organisation) {
     return mentorInvalid("Choose an approved organisation assigned to you.", {
@@ -244,14 +251,7 @@ export async function submitMentorRaisedPullRequest(
   }
 
   const canonical = canonicalSubmission(parsed.data.pullRequestUrl);
-  const matchesOrganisation =
-    canonical !== null &&
-    pullRequestMatchesOrganisation({
-      organisationName: organisation.name,
-      websiteUrl: organisation.websiteUrl,
-      repositoryUrl: organisation.repositoryUrl,
-      repository: canonical.repository,
-    });
+  const matchesOrganisation = canonical !== null && organisationAcceptsRepository(canonical.repository, organisation);
   if (!matchesOrganisation || !canonical) {
     return mentorInvalid("Submit a pull request from the selected organisation's GitHub account.", {
       pullRequestUrl: ["Submit a pull request from the selected organisation's GitHub account."],

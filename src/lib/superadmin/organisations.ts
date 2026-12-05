@@ -1,10 +1,15 @@
+import { randomUUID } from "node:crypto";
+
 import { z } from "zod";
 
 import { db } from "@/lib/db";
+import { githubAccountFromRepositoryUrl } from "@/lib/github/active-projects";
 import { logError } from "@/lib/log";
 import { adminInvalid, type AdminError, type AdminSuccess } from "@/lib/admin/access";
 import { requireSuperAdminActor } from "@/lib/superadmin/access";
-import { customOrganisationSchema, type OrganisationInput } from "@/lib/superadmin/organisation-validation";
+import { customOrganisationSchema, githubAccountUrlSchema, type OrganisationInput } from "@/lib/superadmin/organisation-validation";
+
+const UMBRELLA_LINK_LIMIT = 20;
 
 export type OrganisationRecord = {
   id: string;
@@ -12,6 +17,9 @@ export type OrganisationRecord = {
   program: string;
   websiteUrl: string;
   repositoryUrl: string;
+  repositoryUrlLocked: boolean;
+  umbrella: boolean;
+  githubLinks: { repositoryUrl: string }[];
   technologies: string[];
   approved: boolean;
   custom: boolean;
@@ -23,10 +31,46 @@ const organisationSelect = {
   program: true,
   websiteUrl: true,
   repositoryUrl: true,
+  repositoryUrlLocked: true,
+  umbrella: true,
+  githubLinks: { select: { repositoryUrl: true }, orderBy: { createdAt: "asc" as const } },
   technologies: true,
   approved: true,
   custom: true,
 } as const;
+
+function umbrellaAccounts(primaryUrl: string, links: string[]): { ok: true; urls: string[] } | { ok: false; messages: string[] } {
+  const seen = new Set<string>();
+  const primary = githubAccountFromRepositoryUrl(primaryUrl);
+  if (primary) {
+    seen.add(primary);
+  }
+  const urls: string[] = [];
+  const messages: string[] = [];
+  for (const link of links) {
+    if (!link.trim()) {
+      continue;
+    }
+    const parsed = githubAccountUrlSchema.safeParse(link);
+    if (!parsed.success) {
+      messages.push(parsed.error.issues[0]?.message ?? "Enter a GitHub organisation link, such as https://github.com/owner.");
+      continue;
+    }
+    const account = githubAccountFromRepositoryUrl(parsed.data);
+    if (!account || seen.has(account)) {
+      continue;
+    }
+    seen.add(account);
+    urls.push(parsed.data);
+  }
+  if (messages.length > 0) {
+    return { ok: false, messages };
+  }
+  if (urls.length > UMBRELLA_LINK_LIMIT) {
+    return { ok: false, messages: [`An umbrella organisation can list up to ${UMBRELLA_LINK_LIMIT} GitHub accounts.`] };
+  }
+  return { ok: true, urls };
+}
 
 export async function listStoredOrganisations(
   actorId: string,
@@ -74,7 +118,7 @@ export async function approveOrganisation(
 
   const existing = await db.organisation.findFirst({
     where: { name: { equals: input.name, mode: "insensitive" } },
-    select: { id: true },
+    select: { id: true, repositoryUrlLocked: true },
   });
   if (existing) {
     try {
@@ -84,7 +128,7 @@ export async function approveOrganisation(
           approved: true,
           program: input.program,
           websiteUrl: input.websiteUrl,
-          repositoryUrl: input.repositoryUrl,
+          ...(existing.repositoryUrlLocked ? {} : { repositoryUrl: input.repositoryUrl }),
           technologies: input.technologies,
         },
         select: organisationSelect,
@@ -148,23 +192,23 @@ export async function approveOrganisations(
     return { ok: false, code: "invalid", message: "No organisations are listed to approve." };
   }
 
-  const existing = await db.organisation.findMany({ select: { id: true, name: true } });
-  const byName = new Map(existing.map((organisation) => [organisation.name.toLowerCase(), organisation.id]));
+  const existing = await db.organisation.findMany({ select: { id: true, name: true, repositoryUrlLocked: true } });
+  const byName = new Map(existing.map((organisation) => [organisation.name.toLowerCase(), organisation]));
 
   try {
     let updated = 0;
     await db.$transaction(
       async (tx) => {
         for (const input of inputs) {
-          const id = byName.get(input.name.toLowerCase());
-          if (id) {
+          const current = byName.get(input.name.toLowerCase());
+          if (current) {
             await tx.organisation.update({
-              where: { id },
+              where: { id: current.id },
               data: {
                 approved: true,
                 program: input.program,
                 websiteUrl: input.websiteUrl,
-                repositoryUrl: input.repositoryUrl,
+                ...(current.repositoryUrlLocked ? {} : { repositoryUrl: input.repositoryUrl }),
                 technologies: input.technologies,
               },
             });
@@ -181,7 +225,7 @@ export async function approveOrganisations(
               },
               select: { id: true, name: true },
             });
-            byName.set(created.name.toLowerCase(), created.id);
+            byName.set(created.name.toLowerCase(), { id: created.id, name: created.name, repositoryUrlLocked: false });
           }
           updated += 1;
         }
@@ -227,6 +271,67 @@ export async function disapproveOrganisations(
   } catch (error) {
     logError("organisation_disapprove_failed", { name: error instanceof Error ? error.name : "Error" });
     return { ok: false, code: "invalid", message: "The organisations could not be disapproved." };
+  }
+}
+
+export async function setOrganisationGithubUrl(
+  actorId: string,
+  id: string,
+  repositoryUrl: string,
+  umbrellaInput: { umbrella: boolean; githubLinks: string[] } = { umbrella: false, githubLinks: [] },
+): Promise<AdminSuccess<OrganisationRecord> | AdminError> {
+  const actor = await requireSuperAdminActor(actorId, "resources");
+  if (!actor.ok) {
+    return actor;
+  }
+  const parsed = githubAccountUrlSchema.safeParse(repositoryUrl);
+  if (!parsed.success) {
+    return adminInvalid("Enter a GitHub organisation link, such as https://github.com/owner.", {
+      repositoryUrl: parsed.error.issues.map((issue) => issue.message),
+    });
+  }
+  const accounts = umbrellaInput.umbrella ? umbrellaAccounts(parsed.data, umbrellaInput.githubLinks) : { ok: true as const, urls: [] };
+  if (!accounts.ok) {
+    return adminInvalid("Enter a GitHub organisation link, such as https://github.com/owner.", {
+      githubLink: accounts.messages,
+    });
+  }
+  if (!z.uuid().safeParse(id).success) {
+    return adminInvalid("Approve this organisation before saving a GitHub link.");
+  }
+  const current = await db.organisation.findUnique({ where: { id }, select: { id: true } });
+  if (!current) {
+    return adminInvalid("Approve this organisation before saving a GitHub link.");
+  }
+
+  try {
+    const organisation = await db.$transaction(async (tx) => {
+      await tx.organisation.update({
+        where: { id: current.id },
+        data: {
+          repositoryUrl: parsed.data,
+          repositoryUrlLocked: true,
+          umbrella: umbrellaInput.umbrella,
+        },
+      });
+      await tx.organisationGithubLink.deleteMany({ where: { organisationId: current.id } });
+      if (accounts.urls.length > 0) {
+        const createdAt = Date.now();
+        await tx.organisationGithubLink.createMany({
+          data: accounts.urls.map((url, index) => ({
+            id: randomUUID(),
+            organisationId: current.id,
+            repositoryUrl: url,
+            createdAt: new Date(createdAt + index),
+          })),
+        });
+      }
+      return tx.organisation.findUniqueOrThrow({ where: { id: current.id }, select: organisationSelect });
+    });
+    return { ok: true, data: organisation };
+  } catch (error) {
+    logError("organisation_github_url_failed", { name: error instanceof Error ? error.name : "Error" });
+    return { ok: false, code: "invalid", message: "The GitHub link could not be saved." };
   }
 }
 

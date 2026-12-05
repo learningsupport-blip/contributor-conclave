@@ -25,6 +25,42 @@ export function repositoryMatchesOrganisation(repository: string, organisation: 
   });
 }
 
+type AcceptedOrganisation = OrganisationTarget & {
+  umbrella?: boolean;
+  githubLinks?: { repositoryUrl: string }[];
+  projects?: { websiteUrl: string; repositoryUrl: string }[];
+};
+
+/** The organisation's own GitHub account, its projects, and each umbrella sub-organisation account. */
+export const organisationAcceptsRepository = (repository: string, organisation: AcceptedOrganisation): boolean => {
+  if (repositoryMatchesOrganisation(repository, organisation)) {
+    return true;
+  }
+  if (
+    organisation.projects?.some((project) =>
+      repositoryMatchesOrganisation(repository, {
+        name: organisation.name,
+        websiteUrl: project.websiteUrl,
+        repositoryUrl: project.repositoryUrl,
+      }),
+    )
+  ) {
+    return true;
+  }
+  if (!organisation.umbrella) {
+    return false;
+  }
+  return (
+    organisation.githubLinks?.some((link) =>
+      repositoryMatchesOrganisation(repository, {
+        name: organisation.name,
+        websiteUrl: "",
+        repositoryUrl: link.repositoryUrl,
+      }),
+    ) ?? false
+  );
+};
+
 async function enrolledProductId(userId: string): Promise<string | null> {
   const profile = await db.studentProfile.findUnique({
     where: { userId },
@@ -71,6 +107,8 @@ export async function submissionOrganisationError(userId: string, repository: st
               name: true,
               websiteUrl: true,
               repositoryUrl: true,
+              umbrella: true,
+              githubLinks: { select: { repositoryUrl: true } },
               projects: { select: { websiteUrl: true, repositoryUrl: true } },
             },
           },
@@ -93,17 +131,7 @@ export async function submissionOrganisationError(userId: string, repository: st
     enrollment.organisations.filter((choice) => choice.role === "PRIMARY").map((choice) => choice.organisation),
   );
 
-  const allowed = organisations.some(
-    (organisation) =>
-      repositoryMatchesOrganisation(repository, organisation) ||
-      organisation.projects.some((project) =>
-        repositoryMatchesOrganisation(repository, {
-          name: organisation.name,
-          websiteUrl: project.websiteUrl,
-          repositoryUrl: project.repositoryUrl,
-        }),
-      ),
-  );
+  const allowed = organisations.some((organisation) => organisationAcceptsRepository(repository, organisation));
   if (!allowed) {
     return "Submit a pull request to your primary organisation.";
   }

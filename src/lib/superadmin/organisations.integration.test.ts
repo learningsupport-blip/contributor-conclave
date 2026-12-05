@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { insertUser, removeFixtures } from "@/test/fixtures";
-import { approveOrganisation, approveOrganisations, createCustomOrganisation, createOrganisation, deleteCustomOrganisation, disapproveOrganisation, disapproveOrganisations, listOrganisations, listStoredOrganisations, updateCustomOrganisation } from "@/lib/superadmin/organisations";
-import { repositoryMatchesOrganisation } from "@/lib/student/program-organisations";
+import { approveOrganisation, approveOrganisations, createCustomOrganisation, createOrganisation, deleteCustomOrganisation, disapproveOrganisation, disapproveOrganisations, listOrganisations, listStoredOrganisations, setOrganisationGithubUrl, updateCustomOrganisation } from "@/lib/superadmin/organisations";
+import { organisationAcceptsRepository, repositoryMatchesOrganisation } from "@/lib/student/program-organisations";
 import { listLinkableOrganisations } from "@/lib/superadmin/programs";
 import { getStudentOpportunities, saveStudentInterests } from "@/lib/student/opportunities";
 
@@ -111,6 +111,100 @@ describe("organisations", () => {
     if (restored.ok && first.ok) {
       expect(restored.data.id).toBe(first.data.id);
       expect(restored.data.approved).toBe(true);
+    }
+  });
+
+  it("keeps a saved GitHub account when the organisation is approved again", async () => {
+    const created = await approveOrganisation(superadminId, {
+      name: "Organisation Mifos",
+      program: "GSOC",
+      websiteUrl: "https://mifos.org/",
+      repositoryUrl: "https://mifos.org/",
+      technologies: ["Javascript"],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+
+    const refused = await setOrganisationGithubUrl(adminId, created.data.id, "https://github.com/openMF");
+    expect(refused).toMatchObject({ ok: false, code: "forbidden" });
+
+    const saved = await setOrganisationGithubUrl(superadminId, created.data.id, "https://github.com/openMF");
+    expect(saved.ok).toBe(true);
+    if (saved.ok) {
+      expect(saved.data.repositoryUrl).toBe("https://github.com/openMF");
+      expect(saved.data.repositoryUrlLocked).toBe(true);
+      expect(saved.data.websiteUrl).toBe("https://mifos.org/");
+    }
+
+    const again = await approveOrganisation(superadminId, {
+      name: "Organisation Mifos",
+      program: "GSOC",
+      websiteUrl: "https://mifos.org/",
+      repositoryUrl: "https://mifos.org/",
+      technologies: ["Javascript"],
+    });
+    expect(again.ok).toBe(true);
+    if (again.ok) {
+      expect(again.data.repositoryUrl).toBe("https://github.com/openMF");
+      expect(again.data.repositoryUrlLocked).toBe(true);
+      expect(
+        repositoryMatchesOrganisation("openMF/mcp-mifosx", {
+          name: again.data.name,
+          websiteUrl: again.data.websiteUrl,
+          repositoryUrl: again.data.repositoryUrl,
+        }),
+      ).toBe(true);
+    }
+  });
+
+  it("accepts pull requests from each GitHub account saved on an umbrella organisation", async () => {
+    const created = await approveOrganisation(superadminId, {
+      name: "Organisation Umbrella",
+      program: "GSOC",
+      websiteUrl: "https://umbrella.example",
+      repositoryUrl: "https://github.com/umbrella-org",
+      technologies: ["Javascript"],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+
+    const invalid = await setOrganisationGithubUrl(superadminId, created.data.id, "https://github.com/umbrella-org", {
+      umbrella: true,
+      githubLinks: ["https://mifos.org"],
+    });
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) {
+      expect(invalid.fieldErrors?.githubLink?.length).toBeGreaterThan(0);
+    }
+
+    const saved = await setOrganisationGithubUrl(superadminId, created.data.id, "https://github.com/umbrella-org", {
+      umbrella: true,
+      githubLinks: ["https://github.com/sub-one", " https://github.com/Sub-One ", "https://github.com/umbrella-org", "https://github.com/sub-two/repo"],
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) {
+      return;
+    }
+    expect(saved.data.umbrella).toBe(true);
+    expect(saved.data.githubLinks.map((link) => link.repositoryUrl)).toEqual(["https://github.com/sub-one", "https://github.com/sub-two/repo"]);
+    expect(organisationAcceptsRepository("sub-two/project", saved.data)).toBe(true);
+    expect(organisationAcceptsRepository("umbrella-org/site", saved.data)).toBe(true);
+    expect(organisationAcceptsRepository("other/project", saved.data)).toBe(false);
+
+    const closed = await setOrganisationGithubUrl(superadminId, created.data.id, "https://github.com/umbrella-org", {
+      umbrella: false,
+      githubLinks: ["https://github.com/sub-one"],
+    });
+    expect(closed.ok).toBe(true);
+    if (closed.ok) {
+      expect(closed.data.umbrella).toBe(false);
+      expect(closed.data.githubLinks).toEqual([]);
+      expect(organisationAcceptsRepository("sub-two/project", closed.data)).toBe(false);
+      expect(organisationAcceptsRepository("umbrella-org/site", closed.data)).toBe(true);
     }
   });
 

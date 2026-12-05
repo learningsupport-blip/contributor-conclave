@@ -12,7 +12,9 @@ import {
 import { Pager } from "@/components/admin/pager";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { CreateCustomOrganisation, CustomOrganisationControls } from "@/components/superadmin/create-custom-organisation";
+import { OrganisationGithubLink } from "@/components/superadmin/organisation-github-link";
 import { buttonCorners, controlClass, focusRing } from "@/components/ui/styles";
+import { githubAccountUrlSchema } from "@/lib/superadmin/organisation-validation";
 
 export type OrganisationStatusFilter = "" | "approved" | "disapproved";
 
@@ -57,9 +59,9 @@ export type GsocOrganisationRow = {
   projectCount: number;
   approved: boolean;
   id?: string | null;
+  umbrella?: boolean;
+  githubLinks?: string[];
 };
-
-const PREVIEW_TECHNOLOGIES = 4;
 
 const dialogClass =
   "fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-4rem)] w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto border border-ink/15 bg-paper text-ink backdrop:bg-ink/60 dark:border-paper/15 dark:bg-ink dark:text-paper";
@@ -114,26 +116,42 @@ function OrganisationMark({ organisation }: { organisation: GsocOrganisationRow 
   );
 }
 
+const cardAction = `inline-flex h-10 shrink-0 items-center justify-center border-2 border-ink px-2.5 text-sm font-medium whitespace-nowrap dark:border-paper ${buttonCorners} ${focusRing}`;
+
+function hasGithubLink(url: string): boolean {
+  return githubAccountUrlSchema.safeParse(url).success;
+}
+
 function Decision({ organisation }: { organisation: GsocOrganisationRow }) {
   if (organisation.approved) {
     return <DisapproveButton name={organisation.name} />;
   }
-  return <ApproveButton name={organisation.name} />;
+  return <ApproveButton name={organisation.name} githubUrl={organisation.codeRepositoryUrl} />;
 }
 
-function ApproveButton({ name }: { name: string }) {
+function ApproveButton({ name, githubUrl }: { name: string; githubUrl: string }) {
   const [state, action, pending] = useActionState(submit, undefined);
+  const ready = hasGithubLink(githubUrl);
 
   async function submit(previous: OrganisationFormState | undefined, formData: FormData) {
     return approveGsocOrganisationAction(previous, formData);
   }
 
   return (
-    <form action={action} className="flex flex-col items-center gap-2">
+    <form action={action} className="contents">
       <input type="hidden" name="name" value={name} />
-      <SubmitButton pending={pending} pendingLabel="Approving…" accessibleName={`Approve ${name}`}>
-        Approve
-      </SubmitButton>
+      <button
+        type="submit"
+        disabled={pending || !ready}
+        aria-busy={pending}
+        aria-label={`Approve ${name}`}
+        className={`${cardAction} disabled:opacity-60`}
+      >
+        {pending ? "Approving…" : "Approve"}
+      </button>
+      {!ready ? (
+        <p className="w-full basis-full text-center text-sm text-ink/70 dark:text-paper/70">Save a GitHub link before approving.</p>
+      ) : null}
       {state?.formError ? <Alert message={state.formError} /> : null}
     </form>
   );
@@ -147,17 +165,16 @@ function DisapproveButton({ name }: { name: string }) {
   }
 
   return (
-    <form action={action} className="flex flex-col items-center gap-2">
+    <form action={action} className="contents">
       <input type="hidden" name="name" value={name} />
-      <p className="text-sm font-medium">Approved</p>
       <button
         type="submit"
         disabled={pending}
         aria-busy={pending}
         aria-label={`Disapprove ${name}`}
-        className={`inline-flex h-11 items-center justify-center border border-ink/20 px-5 text-sm font-medium dark:border-paper/25 disabled:opacity-60 ${buttonCorners} ${focusRing}`}
+        className={`${cardAction} disabled:opacity-60`}
       >
-        {pending ? "Disapproving…" : "Disapprove"}
+        {pending ? "Disapproving…" : "Disapproved"}
       </button>
       {state?.formError ? <Alert message={state.formError} /> : null}
     </form>
@@ -166,7 +183,7 @@ function DisapproveButton({ name }: { name: string }) {
 
 function Alert({ message }: { message: string }) {
   return (
-    <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+    <p role="alert" className="w-full basis-full text-center text-sm text-red-700 dark:text-red-400">
       {message}
     </p>
   );
@@ -253,8 +270,6 @@ function OrganisationCard({ organisation }: { organisation: GsocOrganisationRow 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
-  const preview = organisation.sourceTechnologies.slice(0, PREVIEW_TECHNOLOGIES);
-  const hiddenCount = organisation.sourceTechnologies.length - preview.length;
 
   function openDetails() {
     dialogRef.current?.showModal();
@@ -263,50 +278,36 @@ function OrganisationCard({ organisation }: { organisation: GsocOrganisationRow 
 
   return (
     <li className="flex flex-col border border-ink/10 bg-paper shadow-sm dark:border-paper/10 dark:bg-ink">
-      <OrganisationMark organisation={organisation} />
+      <div className="relative">
+        <OrganisationMark organisation={organisation} />
+        <div className="absolute top-2 right-2">
+          <OrganisationGithubLink
+            key={`${organisation.id ?? organisation.name}:${organisation.codeRepositoryUrl}:${organisation.umbrella ? "umbrella" : "single"}:${(organisation.githubLinks ?? []).join("|")}`}
+            id={organisation.id}
+            name={organisation.name}
+            repositoryUrl={organisation.codeRepositoryUrl}
+            umbrella={organisation.umbrella ?? false}
+            githubLinks={organisation.githubLinks ?? []}
+          />
+        </div>
+      </div>
       <div className="flex flex-1 flex-col items-center gap-3 px-4 py-4 text-center">
         <p className="text-lg font-semibold">{organisation.name}</p>
-        {organisation.category ? (
-          <span className="bg-amber-700 px-2 py-1 text-xs font-medium text-white">{organisation.category}</span>
-        ) : null}
-        {organisation.description ? <p className="line-clamp-4 text-sm">{organisation.description}</p> : null}
         {organisation.years.length > 0 ? (
           <ChipList items={organisation.years} className="bg-moss-800 text-white dark:bg-moss-300 dark:text-moss-950" />
         ) : null}
-        {preview.length > 0 ? (
-          <ul className="flex flex-wrap justify-center gap-2">
-            {preview.map((technology) => (
-              <li
-                key={technology}
-                className="border border-amber-700 px-2 py-1 text-xs font-medium text-amber-800 dark:border-amber-200 dark:text-amber-100"
-              >
-                {technology}
-              </li>
-            ))}
-            {hiddenCount > 0 ? (
-              <li>
-                <button
-                  type="button"
-                  className={`border border-amber-700 px-2 py-1 text-xs font-medium text-amber-800 dark:border-amber-200 dark:text-amber-100 ${buttonCorners} ${focusRing}`}
-                  aria-label={`${hiddenCount} more technologies for ${organisation.name}`}
-                  onClick={openDetails}
-                >
-                  {hiddenCount} more
-                </button>
-              </li>
-            ) : null}
-          </ul>
-        ) : null}
-        <button
-          type="button"
-          className={`inline-flex h-10 items-center justify-center border border-ink/20 px-4 text-sm font-medium dark:border-paper/25 ${buttonCorners} ${focusRing}`}
-          aria-label={`View details for ${organisation.name}`}
-          onClick={openDetails}
-        >
-          View details
-        </button>
-        <Decision organisation={organisation} />
-        {organisation.id ? (
+        <div className="flex w-full flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            className={cardAction}
+            aria-label={`View details for ${organisation.name}`}
+            onClick={openDetails}
+          >
+            View details
+          </button>
+          <Decision organisation={organisation} />
+        </div>
+        {organisation.category === "Custom" && organisation.id ? (
           <CustomOrganisationControls
             id={organisation.id}
             name={organisation.name}
@@ -385,35 +386,40 @@ export function GsocOrganisationList({
     }`;
   return (
     <section className="flex flex-col gap-4" aria-label="GSoC organisations">
-      <form method="get" action="/superadmin/resources" className="flex flex-wrap items-center gap-3">
-        {status ? <input type="hidden" name="status" value={status} /> : null}
-        <label htmlFor="gsoc-organisation-search" className="text-sm font-medium whitespace-nowrap">
-          Search organisations
-        </label>
-        <input
-          id="gsoc-organisation-search"
-          name="q"
-          defaultValue={query}
-          type="search"
-          className={`${controlClass} min-w-48 flex-1`}
-        />
-        <button
-          type="submit"
-          className={`inline-flex h-10 items-center justify-center border border-ink/20 px-4 text-sm font-medium dark:border-paper/25 ${buttonCorners} ${focusRing}`}
-        >
-          Search
-        </button>
-        <div className="flex flex-wrap items-center gap-2">
-          <FilterIcon />
-          <a href={resourcesHref(1, query, status === "approved" ? "" : "approved")} className={filterClass(status === "approved")} aria-current={status === "approved" ? "true" : undefined}>
-            Approved
-          </a>
-          <a href={resourcesHref(1, query, status === "disapproved" ? "" : "disapproved")} className={filterClass(status === "disapproved")} aria-current={status === "disapproved" ? "true" : undefined}>
-            Disapproved
-          </a>
-        </div>
-      </form>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-[1.3rem]">
+        <h1 tabIndex={-1} className={`shrink-0 text-3xl font-semibold tracking-tight ${focusRing}`}>
+          Resource Management
+        </h1>
+        <form method="get" action="/superadmin/resources" className="ml-auto w-56 max-w-full">
+          {status ? <input type="hidden" name="status" value={status} /> : null}
+          <label
+            className={`flex h-10 items-center gap-2 px-3 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-moss-700 dark:focus-within:outline-moss-300 ${controlClass}`}
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <circle cx="11" cy="11" r="6" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              id="gsoc-organisation-search"
+              name="q"
+              defaultValue={query}
+              type="search"
+              placeholder="Search"
+              aria-label="Search organisations"
+              autoComplete="off"
+              className="h-full min-w-0 w-full appearance-none bg-transparent outline-none"
+            />
+          </label>
+        </form>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <FilterIcon />
+        <a href={resourcesHref(1, query, status === "approved" ? "" : "approved")} className={filterClass(status === "approved")} aria-current={status === "approved" ? "true" : undefined}>
+          Approved
+        </a>
+        <a href={resourcesHref(1, query, status === "disapproved" ? "" : "disapproved")} className={filterClass(status === "disapproved")} aria-current={status === "disapproved" ? "true" : undefined}>
+          Disapproved
+        </a>
         <CreateCustomOrganisation />
         <BulkDecision
           label="Approve all"

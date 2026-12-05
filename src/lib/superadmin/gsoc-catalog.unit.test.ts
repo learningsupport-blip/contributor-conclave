@@ -100,6 +100,79 @@ describe("custom resource organisations", () => {
       repositoryUrl: "https://github.com/campus-lab",
     });
   });
+
+  it("keeps a stored GitHub link on the matching catalog card", () => {
+    const catalog = [
+      {
+        name: "The Mifos Initiative",
+        description: "Financial services",
+        category: "Finance",
+        imageUrl: "",
+        imageBackground: "",
+        websiteUrl: "https://mifos.org/",
+        codeRepositoryUrl: "",
+        projectsUrl: "",
+        ideasUrl: "",
+        guideUrl: "",
+        projectCount: 1,
+        topics: [],
+        years: [2026],
+        technologies: ["Javascript" as const],
+        sourceTechnologies: ["java"],
+      },
+    ];
+    const listed = resourceCatalog(catalog, [
+      {
+        id: "9f1d7e3a-1b2c-4d5e-8f90-a1b2c3d4e5f6",
+        name: "The Mifos Initiative",
+        websiteUrl: "https://mifos.org/",
+        repositoryUrl: "https://github.com/openMF",
+        custom: false,
+      },
+    ]);
+
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({
+      id: "9f1d7e3a-1b2c-4d5e-8f90-a1b2c3d4e5f6",
+      codeRepositoryUrl: "https://github.com/openMF",
+    });
+  });
+
+  it("approves an organisation whose saved link is only its website", () => {
+    const catalog = [
+      {
+        name: "52°North Spatial Information Research GmbH",
+        description: "Geoinformatics",
+        category: "Science and medicine",
+        imageUrl: "",
+        imageBackground: "",
+        websiteUrl: "https://52north.org/",
+        codeRepositoryUrl: "https://github.com/52North",
+        projectsUrl: "",
+        ideasUrl: "",
+        guideUrl: "",
+        projectCount: 1,
+        topics: [],
+        years: [2026],
+        technologies: ["Javascript" as const],
+        sourceTechnologies: ["javascript"],
+      },
+    ];
+    const listed = resourceCatalog(catalog, [
+      {
+        id: "9f1d7e3a-1b2c-4d5e-8f90-a1b2c3d4e5f6",
+        name: "52°North Spatial Information Research GmbH",
+        websiteUrl: "https://52north.org/",
+        repositoryUrl: "https://52north.org/",
+        custom: false,
+      },
+    ]);
+
+    expect(listed[0]?.codeRepositoryUrl).toBe("https://github.com/52North");
+    expect(gsocApprovalInput(listed[0]!)).toMatchObject({
+      repositoryUrl: "https://github.com/52North",
+    });
+  });
 });
 
 describe("GSoC organisation catalog", () => {
@@ -129,19 +202,12 @@ describe("GSoC organisation catalog", () => {
     });
   });
 
-  it("approves a matching organisation with its website when no code host is published", () => {
+  it("refuses approval when no GitHub link is published", () => {
     const catalog = parseGsocYear(yearPayload, 2026);
     const site = catalog?.organisations.find((organisation) => organisation.name === "Site Org");
-    expect(gsocApprovalInput(site!)).toMatchObject({
-      repositoryUrl: "https://site.example/",
-      technologies: ["Typescript"],
-    });
     const python = catalog?.organisations.find((organisation) => organisation.name === "Python Org");
-    expect(gsocApprovalInput(python!)).toMatchObject({
-      name: "Python Org",
-      technologies: [],
-      repositoryUrl: "https://python.example/",
-    });
+    expect(gsocApprovalInput(site!)).toBeNull();
+    expect(gsocApprovalInput(python!)).toBeNull();
   });
 
   it("records every year the same organisation name appears", () => {

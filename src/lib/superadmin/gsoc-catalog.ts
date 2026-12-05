@@ -1,4 +1,4 @@
-import { httpUrl, organisationSchema, type OrganisationInput } from "@/lib/superadmin/organisation-validation";
+import { githubAccountUrlSchema, organisationSchema, type OrganisationInput } from "@/lib/superadmin/organisation-validation";
 import {
   ORGANISATION_TECHNOLOGIES,
   type OrganisationTechnology,
@@ -19,10 +19,6 @@ const TECHNOLOGY_ALIASES: Record<string, OrganisationTechnology> = {
   "react native": "React-Native",
   "react-native": "React-Native",
 };
-
-const looseApprovalSchema = organisationSchema.extend({
-  repositoryUrl: httpUrl("a repository URL"),
-});
 
 export type GsocDataFile = {
   year: number;
@@ -343,14 +339,44 @@ export function pageOrganisations<T extends { name: string }>(
   };
 }
 
-export type ResourceCatalogItem = GsocCatalogItem & { id: string | null };
+export type ResourceCatalogItem = GsocCatalogItem & {
+  id: string | null;
+  umbrella: boolean;
+  githubLinks: string[];
+};
 
-export function resourceCatalog(
-  catalog: GsocCatalogItem[],
-  stored: { id: string; name: string; websiteUrl: string; repositoryUrl: string; custom: boolean }[],
-): ResourceCatalogItem[] {
+type StoredResource = {
+  id: string;
+  name: string;
+  websiteUrl: string;
+  repositoryUrl: string;
+  custom: boolean;
+  repositoryUrlLocked?: boolean;
+  umbrella?: boolean;
+  githubLinks?: { repositoryUrl: string }[];
+};
+
+function savedCodeRepositoryUrl(
+  saved: { repositoryUrl: string; repositoryUrlLocked?: boolean } | undefined,
+  catalogUrl: string,
+): string {
+  if (!saved) {
+    return catalogUrl;
+  }
+  if (saved.repositoryUrlLocked || isCodeHost(saved.repositoryUrl)) {
+    return saved.repositoryUrl;
+  }
+  return catalogUrl;
+}
+
+function storedGithubLinks(organisation: StoredResource | undefined): string[] {
+  return organisation?.githubLinks?.map((link) => link.repositoryUrl) ?? [];
+}
+
+export function resourceCatalog(catalog: GsocCatalogItem[], stored: StoredResource[]): ResourceCatalogItem[] {
   const custom = stored.filter((organisation) => organisation.custom && organisation.repositoryUrl);
   const customNames = new Set(custom.map((organisation) => organisation.name.toLowerCase()));
+  const storedByName = new Map(stored.map((organisation) => [organisation.name.toLowerCase(), organisation]));
   const cards: ResourceCatalogItem[] = custom.map((organisation) => ({
     id: organisation.id,
     name: organisation.name,
@@ -368,10 +394,24 @@ export function resourceCatalog(
     years: [],
     technologies: [],
     sourceTechnologies: [],
+    umbrella: organisation.umbrella ?? false,
+    githubLinks: storedGithubLinks(organisation),
   }));
-  const listed = catalog.flatMap((organisation): ResourceCatalogItem[] =>
-    customNames.has(organisation.name.toLowerCase()) ? [] : [{ ...organisation, id: null }],
-  );
+  const listed = catalog.flatMap((organisation): ResourceCatalogItem[] => {
+    if (customNames.has(organisation.name.toLowerCase())) {
+      return [];
+    }
+    const saved = storedByName.get(organisation.name.toLowerCase());
+    return [
+      {
+        ...organisation,
+        id: saved?.id ?? null,
+        codeRepositoryUrl: savedCodeRepositoryUrl(saved, organisation.codeRepositoryUrl),
+        umbrella: saved?.umbrella ?? false,
+        githubLinks: storedGithubLinks(saved),
+      },
+    ];
+  });
   return [...cards, ...listed];
 }
 
@@ -396,14 +436,18 @@ export function listedOrganisations<T extends { name: string }>(
 }
 
 export function gsocApprovalInput(item: GsocCatalogItem): (Omit<OrganisationInput, "technologies"> & { technologies: string[] }) | null {
+  const githubUrl = githubAccountUrlSchema.safeParse(item.codeRepositoryUrl);
+  if (!githubUrl.success) {
+    return null;
+  }
   const candidate = {
     name: item.name,
     program: "GSOC",
     websiteUrl: item.websiteUrl,
-    repositoryUrl: item.codeRepositoryUrl || item.websiteUrl,
+    repositoryUrl: githubUrl.data,
     technologies: item.technologies.length > 0 ? item.technologies : ["React"],
   };
-  const parsed = (item.codeRepositoryUrl ? organisationSchema : looseApprovalSchema).safeParse(candidate);
+  const parsed = organisationSchema.safeParse(candidate);
   if (!parsed.success) {
     return null;
   }

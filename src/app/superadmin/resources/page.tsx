@@ -35,7 +35,7 @@ export default async function ResourceManagementPage({
 
   return (
     <main className="flex flex-col gap-6">
-      <PageHeader title="Resource Management" />
+      {!organisations.ok ? <PageHeader title="Resource Management" /> : null}
       {!organisations.ok ? (
         <ErrorState title="Approved organisations unavailable" message={organisations.message} />
       ) : null}
@@ -70,6 +70,8 @@ export default async function ResourceManagementPage({
             projectCount: organisation.projectCount,
             approved: approvedNames.has(organisation.name.toLowerCase()),
             id: organisation.id,
+            umbrella: organisation.umbrella,
+            githubLinks: organisation.githubLinks,
           }))}
         />
       ) : null}

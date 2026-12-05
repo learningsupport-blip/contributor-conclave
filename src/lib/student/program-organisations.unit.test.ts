@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { repositoryMatchesOrganisation } from "@/lib/student/program-organisations";
+import { organisationAcceptsRepository, repositoryMatchesOrganisation } from "@/lib/student/program-organisations";
 
 describe("linked organisation pull requests", () => {
   it("accepts a pull request opened under the organisation GitHub account", () => {
@@ -18,5 +18,20 @@ describe("linked organisation pull requests", () => {
         repositoryUrl: "https://github.com/kubernetes",
       }),
     ).toBe(false);
+  });
+
+  it("accepts a sub organisation pull request only while the organisation is an umbrella", () => {
+    const organisation = {
+      name: "Apache",
+      websiteUrl: "https://apache.org",
+      repositoryUrl: "https://github.com/apache",
+      umbrella: true,
+      githubLinks: [{ repositoryUrl: "https://github.com/fineract" }],
+      projects: [],
+    };
+    expect(organisationAcceptsRepository("fineract/fineract", organisation)).toBe(true);
+    expect(organisationAcceptsRepository("apache/commons", organisation)).toBe(true);
+    expect(organisationAcceptsRepository("other/site", organisation)).toBe(false);
+    expect(organisationAcceptsRepository("fineract/fineract", { ...organisation, umbrella: false })).toBe(false);
   });
 });

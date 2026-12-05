@@ -25,7 +25,6 @@ export default async function StudentWeekSessionsPage({ params }: { params: Prom
       <WeekSessions
         programId={program.id}
         sprintId={sprint.id}
-        programName={program.name}
         weekNumber={chosen.weekNumber}
         weekLabel={chosen.label}
         target={chosen.target}

@@ -87,17 +87,6 @@ function StudentOrganisations({ program }: { program: EnrolledProgramDetail }) {
 export function SprintSequence({ program }: { program: EnrolledProgramDetail }) {
   return (
     <div className="flex flex-col gap-10">
-      <div className="flex items-center gap-3 border-b border-ink/15 pb-4 dark:border-paper/15">
-        <Link
-          href="/student/overview"
-          aria-label="Back to overview"
-          className={`inline-flex size-9 items-center justify-center border border-ink/20 dark:border-paper/25 ${buttonCorners} ${focusRing}`}
-        >
-          <span aria-hidden="true">←</span>
-        </Link>
-        <p className="text-sm font-medium sm:text-base">{program.name}</p>
-      </div>
-
       <div className="grid items-stretch gap-6 lg:grid-cols-2">
         <StudentOrganisations program={program} />
         <Leaderboard program={program} />

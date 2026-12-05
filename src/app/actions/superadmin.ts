@@ -26,8 +26,8 @@ import {
 } from "@/lib/superadmin/catalog";
 import { gsocApprovalInput, listedOrganisations, resourceCatalog } from "@/lib/superadmin/gsoc-catalog";
 import { listGsocOrganisations } from "@/lib/superadmin/gsoc-source";
-import { customOrganisationSchema, organisationSchema } from "@/lib/superadmin/organisation-validation";
-import { approveOrganisation, approveOrganisations, createCustomOrganisation, createOrganisation, deleteCustomOrganisation, disapproveOrganisation, disapproveOrganisations, listStoredOrganisations, updateCustomOrganisation } from "@/lib/superadmin/organisations";
+import { customOrganisationSchema, githubAccountUrlSchema, organisationSchema } from "@/lib/superadmin/organisation-validation";
+import { approveOrganisation, approveOrganisations, createCustomOrganisation, createOrganisation, deleteCustomOrganisation, disapproveOrganisation, disapproveOrganisations, listStoredOrganisations, setOrganisationGithubUrl, updateCustomOrganisation } from "@/lib/superadmin/organisations";
 import { projectSchema } from "@/lib/superadmin/project-validation";
 import { createProject } from "@/lib/superadmin/projects";
 import { approveMentor, deleteMentor, setMentorActive } from "@/lib/superadmin/mentors";
@@ -61,6 +61,10 @@ function actorFor(screen: ApplicationScreenId) {
 function text(formData: FormData, name: string): string {
   const value = formData.get(name);
   return typeof value === "string" ? value : "";
+}
+
+function texts(formData: FormData, name: string): string[] {
+  return formData.getAll(name).flatMap((value) => (typeof value === "string" ? [value] : []));
 }
 
 export async function changeRoleAction(
@@ -237,6 +241,40 @@ export async function updateCustomOrganisationAction(
   return { saved: true };
 }
 
+export async function setOrganisationGithubUrlAction(
+  _state: OrganisationFormState | undefined,
+  formData: FormData,
+): Promise<OrganisationFormState> {
+  const actor = await actorFor("resources");
+  const startedAt = Date.now();
+  const parsed = githubAccountUrlSchema.safeParse(text(formData, "repositoryUrl"));
+  if (!parsed.success) {
+    return { fieldErrors: { repositoryUrl: parsed.error.issues.map((issue) => issue.message) } };
+  }
+
+  const result = await setOrganisationGithubUrl(actor.id, text(formData, "organisationId"), parsed.data, {
+    umbrella: text(formData, "umbrella") === "true",
+    githubLinks: texts(formData, "githubLink"),
+  });
+  await recordObservedRequest({
+    path: "/superadmin/resources",
+    method: "POST",
+    startedAt,
+    statusCode: result.ok ? 200 : 400,
+    user: actor,
+    operation: result.ok ? "Saved an organisation GitHub link" : "Organisation GitHub link save failed",
+    area: "OTHER",
+  });
+  if (!result.ok) {
+    return result.fieldErrors ? { fieldErrors: result.fieldErrors, formError: result.message } : { formError: result.message };
+  }
+
+  revalidatePath("/superadmin/resources");
+  revalidatePath("/superadmin/programs");
+  revalidatePath("/student/organisations");
+  return { saved: true };
+}
+
 export async function deleteCustomOrganisationAction(
   _state: OrganisationFormState | undefined,
   formData: FormData,
@@ -278,9 +316,12 @@ export async function approveGsocOrganisationAction(
   const match = resourceCatalog(catalog.ok ? catalog.data.organisations : [], stored.data).find(
     (organisation) => organisation.name === name,
   );
-  const input = match ? gsocApprovalInput(match) : null;
-  if (!input) {
+  if (!match) {
     return { formError: "That organisation cannot be approved." };
+  }
+  const input = gsocApprovalInput(match);
+  if (!input) {
+    return { formError: "Save a GitHub link before approving this organisation." };
   }
 
   const result = await approveOrganisation(actor.id, input);
@@ -386,7 +427,7 @@ export async function approveListedOrganisationsAction(
   revalidatePath("/superadmin/programs");
   revalidatePath("/student/organisations");
   return skipped > 0
-    ? { saved: true, notice: `Approved ${result.data.updated} organisations. ${skipped} could not be approved.` }
+    ? { saved: true, notice: `Approved ${result.data.updated} organisations. ${skipped} need a GitHub link before they can be approved.` }
     : { saved: true };
 }
 

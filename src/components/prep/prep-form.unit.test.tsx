@@ -43,7 +43,7 @@ describe("prep organisation search", () => {
       <PrepForm
         board={{
           programId: "program-1",
-          window: { rangeLabel: "1 Nov 2026 – 30 Nov 2026" },
+          window: { rangeLabel: "Till 30 Nov 2026" },
           qualified: false,
           organisations: [
             { id: "aossie", name: "AOSSIE" },

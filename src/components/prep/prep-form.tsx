@@ -144,7 +144,7 @@ export function PrepForm({
   return (
     <div className="flex max-w-xl flex-col gap-6">
       <p className="text-sm text-ink/75 dark:text-paper/75">
-        {board.window.rangeLabel}. This step is optional. If you raised a pull request in this month, select an organisation linked to this program and submit it. If you do not have one, skip this step. Completing Pre Month Prep brings additional benefits.
+        {board.window.rangeLabel}. This step is optional. If you raised a pull request on or before that date, select an organisation linked to this program and submit it. If you do not have one, skip this step. Completing Pre Month Prep brings additional benefits.
       </p>
       {board.qualified ? <p className="text-sm font-medium">Completed</p> : null}
       {board.submissions.length > 0 ? (

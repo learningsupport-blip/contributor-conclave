@@ -9,19 +9,20 @@ export type PrepWindow = {
   rangeLabel: string;
 };
 
-/** The full calendar month before the program's start month. A December program uses November. */
+/** Ends on the last day before the program's start month. A December program accepts anything raised till 30 Nov. */
 export function prepWindow(startsOn: Date): PrepWindow {
   const first = new Date(Date.UTC(startsOn.getUTCFullYear(), startsOn.getUTCMonth() - 1, 1));
   const last = new Date(Date.UTC(startsOn.getUTCFullYear(), startsOn.getUTCMonth(), 0));
   return {
     startsOn: formatIsoDate(first),
     endsOn: formatIsoDate(last),
-    rangeLabel: formatRange(first, last),
+    rangeLabel: `Till ${formatDay(last)}`,
   };
 }
 
+/** Any pull request raised on or before the window's last day counts. There is no lower bound. */
 export function prepRaisedInWindow(raisedOn: string, window: PrepWindow): boolean {
-  return raisedOn >= window.startsOn && raisedOn <= window.endsOn;
+  return raisedOn <= window.endsOn;
 }
 
 export type SprintSchedule = {

@@ -144,6 +144,14 @@ describe("pre month prep", () => {
       { validatePullRequestUrl: pull("2026-11-15T00:00:00.000Z", "prep-student", 1) },
     );
     expect(accepted.ok).toBe(true);
+
+    const earlier = await submitPrepPullRequest(
+      studentId,
+      "STUDENT",
+      { programId: program.data.id, organisationId: organisation.data.id, pullRequestUrl: "https://github.com/prep-org/site/pull/7" },
+      { validatePullRequestUrl: pull("2026-09-05T00:00:00.000Z", "prep-student", 7) },
+    );
+    expect(earlier.ok).toBe(true);
     const opened = await getEnrolledProgram(studentId, program.data.id);
     expect(opened?.prep.qualified).toBe(true);
     expect(opened?.months[0]?.locked).toBe(false);
@@ -166,6 +174,6 @@ describe("pre month prep", () => {
       expect(managed.data.some((row) => row.url.endsWith("/pull/4") && row.mentorName === "Prep Mentor")).toBe(true);
       expect(managed.data.some((row) => row.url.endsWith("/pull/1"))).toBe(false);
     }
-    expect((await getStudentPrep(studentId, program.data.id))?.submitted).toBe(1);
+    expect((await getStudentPrep(studentId, program.data.id))?.submitted).toBe(2);
   });
 });

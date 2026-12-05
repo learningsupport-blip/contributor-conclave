@@ -273,7 +273,7 @@ export async function submitPrepPullRequest(
   const raisedOn = sprintCalendarDay(new Date(validated.data.pullRequest.createdAt));
   const window = prepWindow(program.startsOn);
   if (!prepRaisedInWindow(raisedOn, window)) {
-    return fieldError("This pull request was not raised during Pre Month Prep.");
+    return fieldError(`Submit a pull request raised on or before ${window.rangeLabel.replace("Till ", "")}.`);
   }
 
   try {

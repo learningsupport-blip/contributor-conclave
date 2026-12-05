@@ -5,8 +5,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireScreen } from "@/lib/auth/authorization";
 import { formatIsoDate } from "@/lib/superadmin/program-schedule";
-import { listProducts } from "@/lib/superadmin/products";
-import { getProgram, listLinkableOrganisations } from "@/lib/superadmin/programs";
+import { getProgram, listLinkableOrganisations, listLinkableProducts } from "@/lib/superadmin/programs";
 
 export const metadata = { title: "Design Program" };
 
@@ -15,7 +14,7 @@ export default async function ProgramDesignPage({ params }: { params: Promise<{ 
   const actor = await requireScreen("programs");
   const [program, products, organisations] = await Promise.all([
     getProgram(actor.id, programId),
-    listProducts(actor.id),
+    listLinkableProducts(actor.id),
     listLinkableOrganisations(actor.id),
   ]);
 
@@ -48,7 +47,7 @@ export default async function ProgramDesignPage({ params }: { params: Promise<{ 
       <PageHeader title={program.data.name} />
       <ProgramTimeline
         program={program.data}
-        products={products.data.map((product) => ({ id: product.id, name: product.name }))}
+        products={products.data}
         organisations={organisations.data}
         today={formatIsoDate(new Date())}
       />

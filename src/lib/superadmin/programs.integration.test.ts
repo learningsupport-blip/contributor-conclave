@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { createOrganisation, disapproveOrganisation } from "@/lib/superadmin/organisations";
 import { createProduct } from "@/lib/superadmin/products";
-import { createProgram, getProgram, updateProgram, updateProgramSprint } from "@/lib/superadmin/programs";
+import { createProgram, getProgram, listLinkableProducts, updateProgram, updateProgramSprint } from "@/lib/superadmin/programs";
 import { insertUser, removeFixtures } from "@/test/fixtures";
 
 const domain = "@program-test.example";
@@ -34,6 +34,23 @@ afterAll(async () => {
 });
 
 describe("programs", () => {
+  it("lists linkable products for a user whose role grants only the programs screen", async () => {
+    const refused = await listLinkableProducts(adminId);
+    expect(refused).toMatchObject({ ok: false, code: "forbidden" });
+
+    const role = await db.applicationRole.create({
+      data: { name: `Program planner ${superadminId.slice(0, 8)}`, screens: ["programs"], createdById: superadminId },
+      select: { id: true },
+    });
+    await db.user.update({ where: { id: adminId }, data: { applicationRoleId: role.id } });
+
+    const allowed = await listLinkableProducts(adminId);
+    expect(allowed.ok).toBe(true);
+
+    await db.user.update({ where: { id: adminId }, data: { applicationRoleId: null } });
+    await db.applicationRole.delete({ where: { id: role.id } });
+  });
+
   it("opens a five-month program for selected products and stores month and week timeline items", async () => {
     const suffix = superadminId.slice(0, 8);
     const niat = await createProduct(superadminId, {

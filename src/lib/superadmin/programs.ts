@@ -232,6 +232,23 @@ export async function setStudentOrganisationCount(
   return { ok: true, data: { id: program.id } };
 }
 
+/** Products shown on the programs screen so they can be linked to a program. Guarded by the programs permission. */
+export async function listLinkableProducts(
+  actorId: string,
+): Promise<AdminSuccess<{ id: string; name: string }[]> | AdminError> {
+  const actor = await requireSuperAdminActor(actorId, "programs");
+  if (!actor.ok) {
+    return actor;
+  }
+
+  const products = await db.product.findMany({
+    orderBy: { name: "asc" },
+    take: 200,
+    select: { id: true, name: true },
+  });
+  return { ok: true, data: products };
+}
+
 export async function listLinkableOrganisations(
   actorId: string,
 ): Promise<AdminSuccess<{ id: string; name: string; program: string }[]> | AdminError> {

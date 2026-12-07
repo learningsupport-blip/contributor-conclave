@@ -84,7 +84,7 @@ export function StudentPullRequestDetailBoard({
             ) : (
               <div
                 aria-hidden
-                className="flex size-24 items-center justify-center border border-ink/15 text-sm text-ink/60 dark:border-paper/20 dark:text-paper/60"
+                className="flex size-24 items-center justify-center border border-ink/15 text-sm text-ink/70 dark:border-paper/20 dark:text-paper/70"
               >
                 GitHub
               </div>
@@ -160,7 +160,7 @@ function OrganisationChoice({
           focusRing,
           "min-h-11 border px-4 py-2 text-left text-sm transition",
           disabled
-            ? "cursor-not-allowed border-ink/10 text-ink/40 dark:border-paper/15 dark:text-paper/40"
+            ? "cursor-not-allowed border-ink/10 text-ink/70 dark:border-paper/15 dark:text-paper/70"
             : selected
               ? "border-ink bg-ink text-paper dark:border-paper dark:bg-paper dark:text-ink"
               : "border-ink/25 bg-transparent hover:border-ink/50 dark:border-paper/30 dark:hover:border-paper/50",

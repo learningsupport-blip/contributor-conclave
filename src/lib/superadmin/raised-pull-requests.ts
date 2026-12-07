@@ -19,6 +19,7 @@ import {
   type RaisedPullRequestScores,
   type RaisedPullRequestStatus,
 } from "@/lib/mentor/raised-pull-request-score";
+import { syncProgramContributionStatus } from "@/lib/github/contribution-status";
 import { summariseStudentPullRequests } from "@/lib/superadmin/student-pull-requests";
 
 export type SuperadminRaisedPullRequest = RaisedPullRequestView & { mentorUserId: string; mentorName: string };
@@ -55,6 +56,7 @@ type PullRequestCheck = {
 export async function listMentorPullRequestSummaries(
   actorId: string,
   programId: string,
+  pullRequests: PullRequestCheck = defaultGitHub,
 ): Promise<AdminSuccess<MentorProgramPullRequestSummary[]> | AdminError> {
   const actor = await requireSuperAdminActor(actorId, "prs");
   if (!actor.ok) {
@@ -69,6 +71,7 @@ export async function listMentorPullRequestSummaries(
     return adminInvalid("Program not found.");
   }
 
+  await syncProgramContributionStatus(program.id, pullRequests);
   const [raisedRows, prepRows] = await Promise.all([
     db.mentorRaisedPullRequest.findMany({
       where: {
@@ -88,6 +91,7 @@ export async function listMentorPullRequestSummaries(
       select: {
         githubPrUrl: true,
         mergedAt: true,
+        closedAt: true,
         mentor: { select: { user: { select: { id: true, firstName: true, lastName: true } } } },
       },
     }),
@@ -121,7 +125,7 @@ export async function listMentorPullRequestSummaries(
     add(
       row.mentor.user.id,
       `${row.mentor.user.firstName} ${row.mentor.user.lastName}`,
-      row.mergedAt ? "Merged" : "Open",
+      row.mergedAt ? "Merged" : row.closedAt ? "Closed" : "Open",
       row.githubPrUrl,
     );
   }

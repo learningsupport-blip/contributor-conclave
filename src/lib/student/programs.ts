@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { gsocOrganisationWhere, organisationAcceptsRepository } from "@/lib/student/program-organisations";
 import { mergeRate, reselectionIsOpen, type OrganisationRoleName } from "@/lib/student/program-enrollment-shared";
+import { syncProgramContributionStatus } from "@/lib/github/contribution-status";
 import { rankLeaderboard, scoreContributions, type LeaderboardRow } from "@/lib/student/leaderboard";
 import { qualifySprint, sprintIsLocked } from "@/lib/student/sprint-qualification";
 import { describeSprints, formatIsoDate, formatRange, PREP_PULL_REQUESTS, prepWindow, type SprintSchedule, type SprintWeek } from "@/lib/superadmin/program-schedule";
@@ -266,11 +267,17 @@ export async function listEnrolledPrograms(userId: string): Promise<EnrolledProg
     return [];
   }
 
-  const [programs, submissions] = await Promise.all([
+  const programs = await db.program.findMany({
+    where: { products: { some: { productId } }, enrollments: { some: completeEnrollment(userId) } },
+    orderBy: { name: "asc" },
+    take: 20,
+    select: { id: true },
+  });
+  await Promise.all(programs.map((program) => syncProgramContributionStatus(program.id)));
+  const [listed, submissions] = await Promise.all([
     db.program.findMany({
-      where: { products: { some: { productId } }, enrollments: { some: completeEnrollment(userId) } },
+      where: { id: { in: programs.map((program) => program.id) } },
       orderBy: { name: "asc" },
-      take: 20,
       select: {
         id: true,
         name: true,
@@ -294,7 +301,7 @@ export async function listEnrolledPrograms(userId: string): Promise<EnrolledProg
     }),
   ]);
 
-  return programs.map((program) => {
+  return listed.map((program) => {
     const organisations = (program.enrollments[0]?.organisations ?? []).map((choice) => ({ ...choice.organisation, role: choice.role }));
     const standings = standingsFor(organisations, submissions);
     return {
@@ -376,6 +383,7 @@ export async function getEnrolledProgram(userId: string, programId: string): Pro
   }
 
   const organisations = enrollment.organisations.map((choice) => ({ ...choice.organisation, role: choice.role }));
+  await syncProgramContributionStatus(program.id);
   const primary = organisations.find((organisation) => organisation.role === "PRIMARY");
   const [submissions, sessions, pods, assignments, prepRows] = await Promise.all([
     db.pRSubmission.findMany({

@@ -874,6 +874,7 @@ model PrepSubmission {
   repository     String
   raisedOn       DateTime @map("raised_on") @db.Date
   mergedAt       DateTime? @map("merged_at")
+  closedAt       DateTime? @map("closed_at")
   clarityScore   Int?      @map("clarity_score")
   scopeScore     Int?      @map("scope_score")
   evidenceScore  Int?      @map("evidence_score")

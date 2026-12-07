@@ -8,6 +8,7 @@ import { getPullRequestProgram } from "@/lib/superadmin/pull-request-programs";
 import { listStudentPullRequestSummaries } from "@/lib/superadmin/student-pull-requests";
 
 export const metadata = { title: "Student PR Management" };
+export const maxDuration = 180;
 
 export default async function StudentPullRequestManagementPage({ params }: { params: Promise<{ programId: string }> }) {
   const { programId } = await params;

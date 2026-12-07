@@ -2,6 +2,9 @@ import { z } from "zod";
 
 import { adminInvalid, type AdminError, type AdminSuccess } from "@/lib/admin/access";
 import { db } from "@/lib/db";
+import { syncProgramContributionStatus } from "@/lib/github/contribution-status";
+import { github as defaultGitHub } from "@/lib/github/service";
+import type { GitHubResult, ValidatedPullRequest } from "@/lib/github/types";
 import { requireSuperAdminActor } from "@/lib/superadmin/access";
 import { formatRange } from "@/lib/superadmin/program-schedule";
 import { gsocOrganisationWhere } from "@/lib/student/program-organisations";
@@ -139,6 +142,7 @@ export function aggregateProgramAnalysis(students: AnalysisStudent[]): Pick<Prog
 export async function getProgramAnalysis(
   actorId: string,
   programId: string,
+  pullRequests: { validatePullRequestUrl: (value: string) => Promise<GitHubResult<ValidatedPullRequest>> } = defaultGitHub,
 ): Promise<AdminSuccess<ProgramAnalysis> | AdminError> {
   const actor = await requireSuperAdminActor(actorId, "programs");
   if (!actor.ok) {
@@ -156,6 +160,7 @@ export async function getProgramAnalysis(
     return adminInvalid("Program not found.");
   }
 
+  await syncProgramContributionStatus(program.id, pullRequests);
   const enrollments = await db.programEnrollment.findMany({
     where: { programId },
     take: 2000,

@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { AdminError, AdminSuccess } from "@/lib/admin/access";
 import { adminInvalid } from "@/lib/admin/access";
 import { db } from "@/lib/db";
+import { syncProgramContributionStatus } from "@/lib/github/contribution-status";
 import { github as defaultGitHub } from "@/lib/github/service";
 import type { GitHubResult, ValidatedPullRequest } from "@/lib/github/types";
 import { logError } from "@/lib/log";
@@ -96,11 +97,11 @@ function personName(user: { firstName: string; lastName: string }): string {
   return `${user.firstName} ${user.lastName}`;
 }
 
-function submissionStatus(mergedAt: Date | null, status?: string | null): RaisedPullRequestStatus {
+function submissionStatus(mergedAt: Date | null, status?: string | null, closedAt?: Date | null): RaisedPullRequestStatus {
   if (mergedAt) {
     return "Merged";
   }
-  if (status === "CLOSED") {
+  if (closedAt || status === "CLOSED") {
     return "Closed";
   }
   return "Open";
@@ -112,6 +113,7 @@ function presented(input: {
   url: string;
   repository: string;
   mergedAt: Date | null;
+  closedAt?: Date | null;
   submissionStatus?: string | null;
   studentName: string;
   organisationName: string;
@@ -140,7 +142,7 @@ function presented(input: {
     url: input.url,
     repository: input.repository,
     number,
-    status: submissionStatus(input.mergedAt, input.submissionStatus),
+    status: submissionStatus(input.mergedAt, input.submissionStatus, input.closedAt),
     clarity: input.clarityScore,
     scope: input.scopeScore,
     evidence: input.evidenceScore,
@@ -179,6 +181,7 @@ async function programStudentPullRequests(
         githubPrUrl: true,
         repository: true,
         mergedAt: true,
+        closedAt: true,
         createdAt: true,
         ...scoreSelect,
         organisation: { select: { name: true } },
@@ -270,6 +273,7 @@ async function programStudentPullRequests(
         url: row.githubPrUrl,
         repository: row.repository,
         mergedAt: row.mergedAt,
+        closedAt: row.closedAt,
         studentName: personName(row.student.user),
         organisationName: row.organisation.name,
         clarityScore: row.clarityScore,
@@ -299,6 +303,7 @@ export async function listStudentPullRequestSummaries(
     return adminInvalid("Program not found.");
   }
 
+  await syncProgramContributionStatus(programId);
   const listed = await programStudentPullRequests(programId);
   if (!listed) {
     return adminInvalid("Program not found.");
@@ -364,49 +369,6 @@ export async function listStudentPullRequests(
   return { ok: true, data: listed.rows.map((row) => row.view) };
 }
 
-async function refreshStudentPullRequestStatuses(
-  rows: { source: StudentPullRequestSource; view: StudentProgramPullRequest }[],
-  pullRequests: PullRequestCheck,
-): Promise<void> {
-  await Promise.all(
-    rows.map(async (row) => {
-      if (row.view.status === "Merged" || row.view.status === "Closed") {
-        return;
-      }
-      let validated: GitHubResult<ValidatedPullRequest>;
-      try {
-        validated = await pullRequests.validatePullRequestUrl(row.view.url);
-      } catch (error) {
-        logError("student_pull_request_refresh_failed", { name: error instanceof Error ? error.name : "Error" });
-        return;
-      }
-      if (!validated.ok) {
-        return;
-      }
-      const pull = validated.data.pullRequest;
-      const fetchedAt = new Date();
-      if (pull.merged) {
-        if (row.source === "prep") {
-          await db.prepSubmission.updateMany({ where: { id: row.view.id, mergedAt: null }, data: { mergedAt: fetchedAt } });
-        } else {
-          await db.pRSubmission.updateMany({ where: { id: row.view.id, mergedAt: null }, data: { mergedAt: fetchedAt } });
-        }
-        row.view.status = "Merged";
-        return;
-      }
-      if (pull.state.toLowerCase() === "closed") {
-        if (row.source === "sprint") {
-          await db.pRSubmission.updateMany({
-            where: { id: row.view.id, status: "PENDING", mergedAt: null },
-            data: { status: "CLOSED" },
-          });
-        }
-        row.view.status = "Closed";
-      }
-    }),
-  );
-}
-
 export async function getStudentPullRequestDetail(
   actorId: string,
   programId: string,
@@ -424,6 +386,7 @@ export async function getStudentPullRequestDetail(
     return adminInvalid("Student not found.");
   }
 
+  await syncProgramContributionStatus(programId, pullRequests);
   const [listed, enrollment, studentUser] = await Promise.all([
     programStudentPullRequests(programId, studentUserId),
     db.programEnrollment.findFirst({
@@ -450,7 +413,6 @@ export async function getStudentPullRequestDetail(
     return adminInvalid("Program not found.");
   }
 
-  await refreshStudentPullRequestStatuses(listed.rows, pullRequests);
   const submissions = listed.rows.map((row) => row.view);
   if (!studentUser || submissions.length === 0) {
     return adminInvalid("Student not found.");

@@ -8,6 +8,7 @@ import { getPullRequestProgram } from "@/lib/superadmin/pull-request-programs";
 import { listMentorPullRequestSummaries } from "@/lib/superadmin/raised-pull-requests";
 
 export const metadata = { title: "Mentor PR Management" };
+export const maxDuration = 180;
 
 export default async function MentorPullRequestManagementPage({ params }: { params: Promise<{ programId: string }> }) {
   const { programId } = await params;

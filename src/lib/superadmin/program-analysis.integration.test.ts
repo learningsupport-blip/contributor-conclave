@@ -108,7 +108,11 @@ describe("program analysis", () => {
     const missing = await getProgramAnalysis(superadminId, randomUUID());
     expect(missing).toMatchObject({ ok: false, message: "Program not found." });
 
-    const analysis = await getProgramAnalysis(superadminId, programId);
+    const analysis = await getProgramAnalysis(superadminId, programId, {
+      async validatePullRequestUrl() {
+        return { ok: false, code: "not_found", message: "GitHub could not find that pull request." };
+      },
+    });
     expect(analysis.ok).toBe(true);
     if (!analysis.ok) {
       return;

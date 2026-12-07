@@ -7,6 +7,7 @@ import { requireScreen } from "@/lib/auth/authorization";
 import { getProgramAnalysis } from "@/lib/superadmin/program-analysis";
 
 export const metadata = { title: "Program Analysis" };
+export const maxDuration = 180;
 
 export default async function ProgramAnalysisPage({ params }: { params: Promise<{ programId: string }> }) {
   const { programId } = await params;

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { db } from "@/lib/db";
+import type { GitHubResult, ValidatedPullRequest } from "@/lib/github/types";
 import {
   getStudentPullRequestDetail,
   listStudentPullRequestSummaries,
@@ -202,11 +203,50 @@ describe("student pull request list", () => {
     expect(listed.data.some((row) => "techStack" in row)).toBe(false);
     expect(listed.data.some((row) => row.url.endsWith("/pull/4") || row.url.endsWith("/pull/9"))).toBe(false);
 
-    const detail = await getStudentPullRequestDetail(superadminId, program.data.id, student.id);
+    const detail = await getStudentPullRequestDetail(superadminId, program.data.id, student.id, {
+      async validatePullRequestUrl(value: string): Promise<GitHubResult<ValidatedPullRequest>> {
+        if (!value.endsWith("/pull/2")) {
+          return { ok: false, code: "not_found", message: "GitHub could not find that pull request." };
+        }
+        return {
+          ok: true,
+          data: {
+            owner: "student-pr",
+            repo: "site",
+            number: 2,
+            url: value,
+            pullRequest: {
+              number: 2,
+              title: "Later merge",
+              body: null,
+              state: "closed",
+              draft: false,
+              merged: true,
+              htmlUrl: value,
+              authorLogin: "student",
+              headRef: "branch",
+              baseRef: "main",
+              createdAt: "2026-11-18T00:00:00.000Z",
+              updatedAt: "2026-11-21T00:00:00.000Z",
+              commits: 1,
+              additions: 1,
+              deletions: 0,
+              changedFiles: 1,
+            },
+          },
+        };
+      },
+    });
     expect(detail.ok).toBe(true);
     if (!detail.ok) {
       return;
     }
+    expect(detail.data.submissions.find((row) => row.url.endsWith("/pull/2"))?.status).toBe("Merged");
+    const saved = await db.prepSubmission.findFirst({
+      where: { githubPrUrl: "https://github.com/student-pr/site/pull/2" },
+      select: { mergedAt: true },
+    });
+    expect(saved?.mergedAt).toBeTruthy();
     expect(detail.data).toMatchObject({
       programId: program.data.id,
       programName: `Student PR ${suffix}`,

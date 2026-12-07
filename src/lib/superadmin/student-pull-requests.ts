@@ -3,9 +3,17 @@ import { z } from "zod";
 import type { AdminError, AdminSuccess } from "@/lib/admin/access";
 import { adminInvalid } from "@/lib/admin/access";
 import { db } from "@/lib/db";
+import { github as defaultGitHub } from "@/lib/github/service";
+import type { GitHubResult, ValidatedPullRequest } from "@/lib/github/types";
 import { logError } from "@/lib/log";
 import { averageScore, formatScore, parseRaisedPullRequestScores, type RaisedPullRequestScores, type RaisedPullRequestStatus } from "@/lib/mentor/raised-pull-request-score";
 import { requireSuperAdminActor } from "@/lib/superadmin/access";
+
+type PullRequestCheck = {
+  validatePullRequestUrl: (value: string) => Promise<GitHubResult<ValidatedPullRequest>>;
+};
+
+type StudentPullRequestSource = "prep" | "sprint";
 
 export type StudentProgramPullRequest = {
   id: string;
@@ -145,7 +153,10 @@ function presented(input: {
 async function programStudentPullRequests(
   programId: string,
   studentUserId?: string,
-): Promise<{ programName: string; rows: { createdAt: Date; campusName: string; view: StudentProgramPullRequest }[] } | null> {
+): Promise<{
+  programName: string;
+  rows: { createdAt: Date; campusName: string; source: StudentPullRequestSource; view: StudentProgramPullRequest }[];
+} | null> {
   const program = await db.program.findUnique({
     where: { id: programId },
     select: { id: true, name: true },
@@ -221,12 +232,13 @@ async function programStudentPullRequests(
   ]);
 
   const seen = new Set<string>();
-  const rows: { createdAt: Date; campusName: string; view: StudentProgramPullRequest }[] = [];
+  const rows: { createdAt: Date; campusName: string; source: StudentPullRequestSource; view: StudentProgramPullRequest }[] = [];
   for (const row of sprintRows) {
     seen.add(row.submission.githubPrUrl);
     rows.push({
       createdAt: row.createdAt,
       campusName: row.enrollment.student.universityRef?.name ?? row.enrollment.student.universityName ?? "",
+      source: "sprint",
       view: presented({
         id: row.submission.id,
         studentUserId: row.submission.student.user.id,
@@ -251,6 +263,7 @@ async function programStudentPullRequests(
     rows.push({
       createdAt: row.createdAt,
       campusName: row.student.universityRef?.name ?? row.student.universityName ?? "",
+      source: "prep",
       view: presented({
         id: row.id,
         studentUserId: row.student.user.id,
@@ -351,10 +364,54 @@ export async function listStudentPullRequests(
   return { ok: true, data: listed.rows.map((row) => row.view) };
 }
 
+async function refreshStudentPullRequestStatuses(
+  rows: { source: StudentPullRequestSource; view: StudentProgramPullRequest }[],
+  pullRequests: PullRequestCheck,
+): Promise<void> {
+  await Promise.all(
+    rows.map(async (row) => {
+      if (row.view.status === "Merged" || row.view.status === "Closed") {
+        return;
+      }
+      let validated: GitHubResult<ValidatedPullRequest>;
+      try {
+        validated = await pullRequests.validatePullRequestUrl(row.view.url);
+      } catch (error) {
+        logError("student_pull_request_refresh_failed", { name: error instanceof Error ? error.name : "Error" });
+        return;
+      }
+      if (!validated.ok) {
+        return;
+      }
+      const pull = validated.data.pullRequest;
+      const fetchedAt = new Date();
+      if (pull.merged) {
+        if (row.source === "prep") {
+          await db.prepSubmission.updateMany({ where: { id: row.view.id, mergedAt: null }, data: { mergedAt: fetchedAt } });
+        } else {
+          await db.pRSubmission.updateMany({ where: { id: row.view.id, mergedAt: null }, data: { mergedAt: fetchedAt } });
+        }
+        row.view.status = "Merged";
+        return;
+      }
+      if (pull.state.toLowerCase() === "closed") {
+        if (row.source === "sprint") {
+          await db.pRSubmission.updateMany({
+            where: { id: row.view.id, status: "PENDING", mergedAt: null },
+            data: { status: "CLOSED" },
+          });
+        }
+        row.view.status = "Closed";
+      }
+    }),
+  );
+}
+
 export async function getStudentPullRequestDetail(
   actorId: string,
   programId: string,
   studentUserId: string,
+  pullRequests: PullRequestCheck = defaultGitHub,
 ): Promise<AdminSuccess<StudentPullRequestDetail> | AdminError> {
   const actor = await requireSuperAdminActor(actorId, "prs");
   if (!actor.ok) {
@@ -393,6 +450,7 @@ export async function getStudentPullRequestDetail(
     return adminInvalid("Program not found.");
   }
 
+  await refreshStudentPullRequestStatuses(listed.rows, pullRequests);
   const submissions = listed.rows.map((row) => row.view);
   if (!studentUser || submissions.length === 0) {
     return adminInvalid("Student not found.");

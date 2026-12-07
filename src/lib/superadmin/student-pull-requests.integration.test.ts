@@ -1,7 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { db } from "@/lib/db";
-import { listStudentPullRequests, scoreStudentPullRequest } from "@/lib/superadmin/student-pull-requests";
+import {
+  getStudentPullRequestDetail,
+  listStudentPullRequestSummaries,
+  listStudentPullRequests,
+  scoreStudentPullRequest,
+} from "@/lib/superadmin/student-pull-requests";
 import { createOrganisation } from "@/lib/superadmin/organisations";
 import { createProduct } from "@/lib/superadmin/products";
 import { createProgram } from "@/lib/superadmin/programs";
@@ -72,14 +77,21 @@ describe("student pull request list", () => {
       repositoryUrl: "https://github.com/student-pr",
       technologies: ["React"],
     });
-    expect(product.ok && organisation.ok).toBe(true);
-    if (!product.ok || !organisation.ok) {
+    const secondaryOrganisation = await createOrganisation(superadminId, {
+      name: `Student PR secondary ${suffix}`,
+      program: "GSOC",
+      websiteUrl: "https://student-pr-secondary.example",
+      repositoryUrl: "https://github.com/student-pr-secondary",
+      technologies: ["Go"],
+    });
+    expect(product.ok && organisation.ok && secondaryOrganisation.ok).toBe(true);
+    if (!product.ok || !organisation.ok || !secondaryOrganisation.ok) {
       return;
     }
     const program = await createProgram(superadminId, {
       name: `Student PR ${suffix}`,
       productIds: [product.data.id],
-      organisationIds: [organisation.data.id],
+      organisationIds: [organisation.data.id, secondaryOrganisation.data.id],
       startsOn: new Date("2026-12-01T00:00:00.000Z"),
       endsOn: new Date("2027-02-28T00:00:00.000Z"),
     });
@@ -88,6 +100,23 @@ describe("student pull request list", () => {
       return;
     }
 
+    await db.studentProfile.update({
+      where: { id: profileId },
+      data: { universityName: "Hyderabad Campus" },
+    });
+    await db.programEnrollment.create({
+      data: {
+        programId: program.data.id,
+        studentId: profileId,
+        acknowledgedAt: new Date(),
+        organisations: {
+          create: [
+            { organisationId: organisation.data.id, role: "PRIMARY" },
+            { organisationId: secondaryOrganisation.data.id, role: "SECONDARY" },
+          ],
+        },
+      },
+    });
     await db.prepSubmission.create({
       data: {
         programId: program.data.id,
@@ -96,6 +125,17 @@ describe("student pull request list", () => {
         githubPrUrl: "https://github.com/student-pr/site/pull/1",
         repository: "student-pr/site",
         raisedOn: new Date("2026-11-15T00:00:00.000Z"),
+        mergedAt: new Date("2026-11-20T00:00:00.000Z"),
+      },
+    });
+    await db.prepSubmission.create({
+      data: {
+        programId: program.data.id,
+        organisationId: organisation.data.id,
+        studentId: profileId,
+        githubPrUrl: "https://github.com/student-pr/site/pull/2",
+        repository: "student-pr/site",
+        raisedOn: new Date("2026-11-18T00:00:00.000Z"),
       },
     });
     await db.prepSubmission.create({
@@ -117,27 +157,80 @@ describe("student pull request list", () => {
       },
     });
 
-    const forbidden = await listStudentPullRequests(adminId, program.data.id);
+    const forbidden = await listStudentPullRequestSummaries(adminId, program.data.id);
     expect(forbidden.ok).toBe(false);
 
-    const listed = await listStudentPullRequests(superadminId, program.data.id);
+    const summaries = await listStudentPullRequestSummaries(superadminId, program.data.id);
+    expect(summaries.ok).toBe(true);
+    if (!summaries.ok) {
+      return;
+    }
+    expect(summaries.data).toEqual([
+      expect.objectContaining({
+        studentUserId: student.id,
+        studentName: "Meera Student",
+        programName: `Student PR ${suffix}`,
+        campusName: "Hyderabad Campus",
+        raised: 2,
+        merged: 1,
+        closed: 0,
+      }),
+    ]);
+
+    const listed = await listStudentPullRequests(superadminId, program.data.id, student.id);
     expect(listed.ok).toBe(true);
     if (!listed.ok) {
       return;
     }
-    expect(listed.data).toEqual([
-      expect.objectContaining({
-        studentName: "Meera Student",
-        organisationName: `Student PR org ${suffix}`,
-        url: "https://github.com/student-pr/site/pull/1",
-        status: "Open",
-        overall: null,
-      }),
-    ]);
+    expect(listed.data).toHaveLength(2);
+    expect(listed.data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          studentUserId: student.id,
+          studentName: "Meera Student",
+          organisationName: `Student PR org ${suffix}`,
+          url: "https://github.com/student-pr/site/pull/1",
+          status: "Merged",
+          overall: null,
+        }),
+        expect.objectContaining({
+          url: "https://github.com/student-pr/site/pull/2",
+          status: "Open",
+        }),
+      ]),
+    );
     expect(listed.data.some((row) => "techStack" in row)).toBe(false);
     expect(listed.data.some((row) => row.url.endsWith("/pull/4") || row.url.endsWith("/pull/9"))).toBe(false);
 
-    const scored = await scoreStudentPullRequest(superadminId, listed.data[0]?.id ?? "", {
+    const detail = await getStudentPullRequestDetail(superadminId, program.data.id, student.id);
+    expect(detail.ok).toBe(true);
+    if (!detail.ok) {
+      return;
+    }
+    expect(detail.data).toMatchObject({
+      programId: program.data.id,
+      programName: `Student PR ${suffix}`,
+      studentUserId: student.id,
+      studentName: "Meera Student",
+    });
+    expect(detail.data.organisations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: organisation.data.id,
+          name: `Student PR org ${suffix}`,
+          role: "PRIMARY",
+        }),
+        expect.objectContaining({
+          id: secondaryOrganisation.data.id,
+          name: `Student PR secondary ${suffix}`,
+          role: "SECONDARY",
+        }),
+      ]),
+    );
+    expect(detail.data.submissions).toHaveLength(2);
+
+    const openId = listed.data.find((row) => row.status === "Open")?.id ?? "";
+    const scored = await scoreStudentPullRequest(superadminId, openId, {
       clarity: "8",
       scope: "6",
       evidence: "7",
@@ -145,11 +238,10 @@ describe("student pull request list", () => {
       note: "Clear change",
     });
     expect(scored.ok).toBe(true);
-    const again = await listStudentPullRequests(superadminId, program.data.id);
+    const again = await listStudentPullRequests(superadminId, program.data.id, student.id);
     expect(again.ok).toBe(true);
     if (again.ok) {
-      expect(again.data[0]?.overall).toBe("7.5");
-      expect(again.data[0]?.note).toBe("Clear change");
+      expect(again.data.find((row) => row.id === openId)).toMatchObject({ overall: "7.5", note: "Clear change" });
     }
   });
 });

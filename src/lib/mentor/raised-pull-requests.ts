@@ -294,10 +294,14 @@ export async function submitMentorRaisedPullRequest(
   }
 }
 
-const mentorNameSelect = { user: { select: { firstName: true, lastName: true } } } as const;
+const mentorNameSelect = { user: { select: { id: true, firstName: true, lastName: true } } } as const;
 
 function mentorName(mentor: { user: { firstName: string; lastName: string } }): string {
   return `${mentor.user.firstName} ${mentor.user.lastName}`;
+}
+
+function withMentor(view: RaisedPullRequestView, mentor: { user: { id: string; firstName: string; lastName: string } }) {
+  return { ...view, mentorUserId: mentor.user.id, mentorName: mentorName(mentor) };
 }
 
 function pullNumber(url: string): number {
@@ -323,20 +327,25 @@ export async function loadRaisedPullRequestRows(pullRequests: PullRequestCheck =
     },
   });
   return Promise.all(
-    rows.map(async (row) => ({
-      ...toView(await refreshedRow(row, pullRequests)),
-      mentorName: mentorName(row.mentor),
-    })),
+    rows.map(async (row) => withMentor(toView(await refreshedRow(row, pullRequests)), row.mentor)),
   );
 }
 
 /** Pull requests a mentor submitted for one program: Pre Month Prep, and raised pull requests for an organisation linked to that program. */
-export async function loadProgramMentorPullRequests(programId: string, pullRequests: PullRequestCheck = defaultGitHub) {
+export async function loadProgramMentorPullRequests(
+  programId: string,
+  pullRequests: PullRequestCheck = defaultGitHub,
+  mentorUserId?: string,
+) {
+  const mentorFilter = mentorUserId ? { userId: mentorUserId } : undefined;
   const [raisedRows, prepRows] = await Promise.all([
     db.mentorRaisedPullRequest.findMany({
       where: {
         organisation: { programs: { some: { programId } } },
-        mentor: { programEnrollments: { some: { programId } } },
+        mentor: {
+          programEnrollments: { some: { programId } },
+          ...(mentorFilter ?? {}),
+        },
       },
       orderBy: { createdAt: "desc" },
       select: {
@@ -346,7 +355,11 @@ export async function loadProgramMentorPullRequests(programId: string, pullReque
       },
     }),
     db.prepSubmission.findMany({
-      where: { programId, mentorId: { not: null } },
+      where: {
+        programId,
+        mentorId: { not: null },
+        ...(mentorFilter ? { mentor: mentorFilter } : {}),
+      },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -371,10 +384,7 @@ export async function loadProgramMentorPullRequests(programId: string, pullReque
   const raised = await Promise.all(
     raisedRows.map(async (row) => ({
       createdAt: row.createdAt,
-      view: {
-        ...toView(await refreshedRow(row, pullRequests)),
-        mentorName: mentorName(row.mentor),
-      },
+      view: withMentor(toView(await refreshedRow(row, pullRequests)), row.mentor),
     })),
   );
   const seen = new Set(raised.map((row) => row.view.url));
@@ -401,7 +411,7 @@ export async function loadProgramMentorPullRequests(programId: string, pullReque
         if (saved.ok) {
           return {
             createdAt: row.createdAt,
-            view: { ...toView(saved.row), mentorName: mentorName(row.mentor) },
+            view: withMentor(toView(saved.row), row.mentor),
           };
         }
         const number = pullNumber(row.githubPrUrl);
@@ -411,30 +421,32 @@ export async function loadProgramMentorPullRequests(programId: string, pullReque
             : null;
         return {
           createdAt: row.createdAt,
-          view: {
-            id: row.id,
-            organisationId: row.organisationId,
-            organisationName: row.organisation.name,
-            title: number > 0 ? `${row.repository}#${number}` : row.repository,
-            url: row.githubPrUrl,
-            repository: row.repository,
-            number,
-            status: row.mergedAt ? ("Merged" as const) : ("Open" as const),
-            authorLogin: "",
-            body: "",
-            additions: null,
-            deletions: null,
-            changedFiles: null,
-            commits: null,
-            fetchedAt: row.raisedOn.toISOString(),
-            clarity: row.clarityScore,
-            scope: row.scopeScore,
-            evidence: row.evidenceScore,
-            outcome: row.outcomeScore,
-            note: row.scoreNote ?? "",
-            overall: scores ? formatScore(averageScore(scores)) : null,
-            mentorName: mentorName(row.mentor),
-          },
+          view: withMentor(
+            {
+              id: row.id,
+              organisationId: row.organisationId,
+              organisationName: row.organisation.name,
+              title: number > 0 ? `${row.repository}#${number}` : row.repository,
+              url: row.githubPrUrl,
+              repository: row.repository,
+              number,
+              status: row.mergedAt ? ("Merged" as const) : ("Open" as const),
+              authorLogin: "",
+              body: "",
+              additions: null,
+              deletions: null,
+              changedFiles: null,
+              commits: null,
+              fetchedAt: row.raisedOn.toISOString(),
+              clarity: row.clarityScore,
+              scope: row.scopeScore,
+              evidence: row.evidenceScore,
+              outcome: row.outcomeScore,
+              note: row.scoreNote ?? "",
+              overall: scores ? formatScore(averageScore(scores)) : null,
+            },
+            row.mentor,
+          ),
         };
       }),
     )

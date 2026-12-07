@@ -129,6 +129,18 @@ export const mentorRegistrationSchema = z
   })
   .refine(matchPasswords, passwordMatch);
 
+export const passwordResetSchema = z
+  .object({
+    email: emailSchema,
+    otp: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, { error: "Enter the 6-digit code from your email." }),
+    password: passwordSchema,
+    confirmPassword: z.string(),
+  })
+  .refine(matchPasswords, passwordMatch);
+
 export const loginSchema = z.object({
   email: emailSchema,
   password: z

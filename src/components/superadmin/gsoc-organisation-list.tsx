@@ -277,7 +277,7 @@ function OrganisationCard({ organisation }: { organisation: GsocOrganisationRow 
   }
 
   return (
-    <li className="flex flex-col border border-ink/10 bg-paper shadow-sm dark:border-paper/10 dark:bg-ink">
+    <li className="flex flex-col border-2 border-ink bg-paper shadow-sm dark:border-paper dark:bg-ink">
       <div className="relative">
         <OrganisationMark organisation={organisation} />
         <div className="absolute top-2 right-2">
@@ -293,9 +293,6 @@ function OrganisationCard({ organisation }: { organisation: GsocOrganisationRow 
       </div>
       <div className="flex flex-1 flex-col items-center gap-3 px-4 py-4 text-center">
         <p className="text-lg font-semibold">{organisation.name}</p>
-        {organisation.years.length > 0 ? (
-          <ChipList items={organisation.years} className="bg-moss-800 text-white dark:bg-moss-300 dark:text-moss-950" />
-        ) : null}
         <div className="flex w-full flex-wrap items-center justify-center gap-2">
           <button
             type="button"
@@ -390,7 +387,7 @@ export function GsocOrganisationList({
         <h1 tabIndex={-1} className={`shrink-0 text-3xl font-semibold tracking-tight ${focusRing}`}>
           Resource Management
         </h1>
-        <form method="get" action="/superadmin/resources" className="ml-auto w-56 max-w-full">
+        <form method="get" action="/superadmin/resources" className="ml-auto w-[18.2rem] max-w-full">
           {status ? <input type="hidden" name="status" value={status} /> : null}
           <label
             className={`flex h-10 items-center gap-2 px-3 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-moss-700 dark:focus-within:outline-moss-300 ${controlClass}`}

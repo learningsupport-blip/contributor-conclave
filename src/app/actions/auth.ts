@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 
 import { authenticate, registerMentor, registerStudent } from "@/lib/auth/accounts";
+import { sendPasswordResetCode, resetPassword } from "@/lib/auth/password-reset";
 import { sendSignupCode, verifySignupCode } from "@/lib/auth/signup-otp";
 import { landingPath } from "@/lib/auth/authorization";
 import { createSession, revokeCurrentSession } from "@/lib/auth/session";
@@ -13,6 +14,7 @@ import {
   emailSchema,
   loginSchema,
   mentorRegistrationSchema,
+  passwordResetSchema,
   studentRegistrationSchema,
   toFieldErrors,
 } from "@/lib/auth/validation";
@@ -150,6 +152,68 @@ export async function registerMentorAction(
   return {
     notice: "Account created",
   };
+}
+
+export async function sendPasswordResetOtpAction(
+  _state: AuthFormState | undefined,
+  formData: FormData,
+): Promise<AuthFormState> {
+  const parsed = emailSchema.safeParse(formData.get("email"));
+  if (!parsed.success) {
+    return { fieldErrors: { email: ["Enter a valid email address."] } };
+  }
+
+  const result = await sendPasswordResetCode(parsed.data);
+  if (!result.ok) {
+    return {
+      ...(result.fieldErrors ? { fieldErrors: result.fieldErrors } : {}),
+      ...(result.formError ? { formError: result.formError } : {}),
+    };
+  }
+  return { notice: "If an account exists with this email, a code was sent. It expires in 10 minutes." };
+}
+
+export async function resetPasswordAction(
+  _state: AuthFormState | undefined,
+  formData: FormData,
+): Promise<AuthFormState> {
+  const parsed = passwordResetSchema.safeParse(readForm(formData));
+  if (!parsed.success) {
+    return { fieldErrors: toFieldErrors(parsed.error) };
+  }
+
+  const startedAt = Date.now();
+  const result = await resetPassword(parsed.data.email, parsed.data.otp, parsed.data.password);
+  if (!result.ok) {
+    await recordObservedRequest({
+      path: "/forgot-password",
+      method: "POST",
+      startedAt,
+      statusCode: 400,
+      user: null,
+      actorName: "Unknown",
+      actorEmail: parsed.data.email,
+      operation: "Password reset failed",
+      area: "AUTH",
+    });
+    return {
+      ...(result.fieldErrors ? { fieldErrors: result.fieldErrors } : {}),
+      ...(result.formError ? { formError: result.formError } : {}),
+    };
+  }
+
+  await recordObservedRequest({
+    path: "/forgot-password",
+    method: "POST",
+    startedAt,
+    statusCode: 200,
+    user: null,
+    actorName: "Unknown",
+    actorEmail: parsed.data.email,
+    operation: "Password reset",
+    area: "AUTH",
+  });
+  redirect("/login?reset=1");
 }
 
 export async function loginAction(

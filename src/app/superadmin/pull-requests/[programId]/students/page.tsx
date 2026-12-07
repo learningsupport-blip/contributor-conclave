@@ -1,13 +1,11 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { StudentPullRequestTable } from "@/components/superadmin/student-pull-request-table";
+import { StudentPullRequestSummaryTable } from "@/components/superadmin/student-pull-request-summary-table";
 import { ErrorState } from "@/components/ui/error-state";
 import { PageHeader } from "@/components/ui/page-header";
-import { focusRing } from "@/components/ui/styles";
 import { requireScreen } from "@/lib/auth/authorization";
 import { getPullRequestProgram } from "@/lib/superadmin/pull-request-programs";
-import { listStudentPullRequests } from "@/lib/superadmin/student-pull-requests";
+import { listStudentPullRequestSummaries } from "@/lib/superadmin/student-pull-requests";
 
 export const metadata = { title: "Student PR Management" };
 
@@ -26,23 +24,15 @@ export default async function StudentPullRequestManagementPage({ params }: { par
     );
   }
 
-  const submissions = await listStudentPullRequests(actor.id, program.data.id);
+  const students = await listStudentPullRequestSummaries(actor.id, program.data.id);
 
   return (
     <main className="flex flex-col gap-6">
-      <p className="text-sm">
-        <Link className={`underline underline-offset-4 ${focusRing}`} href={`/superadmin/pull-requests/${program.data.id}`}>
-          {program.data.name}
-        </Link>
-      </p>
-      <PageHeader
-        title="Student PR Management"
-        description="Pre Month Prep submissions and pull requests students raised for this program. Score clarity, scope, evidence, and outcome. Each metric is out of 10, and the shown score is their average."
-      />
-      {!submissions.ok ? (
-        <ErrorState title="Pull requests unavailable" message={submissions.message} />
+      <PageHeader title="Student PR Management" />
+      {!students.ok ? (
+        <ErrorState title="Pull requests unavailable" message={students.message} />
       ) : (
-        <StudentPullRequestTable submissions={submissions.data} />
+        <StudentPullRequestSummaryTable programId={program.data.id} students={students.data} />
       )}
     </main>
   );

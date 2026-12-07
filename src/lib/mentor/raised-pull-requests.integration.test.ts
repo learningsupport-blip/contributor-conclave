@@ -7,7 +7,13 @@ import { db } from "@/lib/db";
 import { enrollMentorInProgram } from "@/lib/mentor/program-enrollment";
 import { listMentorRaisedPullRequests, submitMentorRaisedPullRequest } from "@/lib/mentor/raised-pull-requests";
 import { assignMentorOrganisation } from "@/lib/superadmin/mentors";
-import { listRaisedPullRequests, refreshRaisedPullRequestDetails, scoreRaisedPullRequest } from "@/lib/superadmin/raised-pull-requests";
+import {
+  getMentorPullRequestDetail,
+  listMentorPullRequestSummaries,
+  listRaisedPullRequests,
+  refreshRaisedPullRequestDetails,
+  scoreRaisedPullRequest,
+} from "@/lib/superadmin/raised-pull-requests";
 import { insertUser, removeFixtures } from "@/test/fixtures";
 
 const domain = "@raised-pr-test.example";
@@ -195,9 +201,10 @@ describe("mentor raised pull requests", () => {
       });
     }
 
+    const programName = `Raised PR ${randomUUID()}`;
     const program = await db.program.create({
       data: {
-        name: `Raised PR ${randomUUID()}`,
+        name: programName,
         startsOn: new Date("2026-12-01"),
         endsOn: new Date("2027-04-30"),
         createdById: superadminId,
@@ -220,6 +227,39 @@ describe("mentor raised pull requests", () => {
     const forOther = await listRaisedPullRequests(superadminId, checker, elsewhere.id);
     expect(forProgram.ok && forProgram.data.some((row) => row.url === pullUrl)).toBe(true);
     expect(forOther.ok && forOther.data).toEqual([]);
+
+    const summaries = await listMentorPullRequestSummaries(superadminId, program.id);
+    expect(summaries.ok).toBe(true);
+    if (summaries.ok) {
+      expect(summaries.data).toEqual([
+        expect.objectContaining({
+          mentorUserId: mentorId,
+          mentorName: "Grace Hopper",
+          programName,
+          raised: 1,
+          merged: 1,
+          closed: 0,
+        }),
+      ]);
+    }
+    const forMentor = await listRaisedPullRequests(superadminId, checker, program.id, mentorId);
+    expect(forMentor.ok && forMentor.data.every((row) => row.mentorUserId === mentorId)).toBe(true);
+
+    const detail = await getMentorPullRequestDetail(superadminId, program.id, mentorId, checker);
+    expect(detail.ok).toBe(true);
+    if (detail.ok) {
+      expect(detail.data).toMatchObject({
+        programId: program.id,
+        programName,
+        mentorUserId: mentorId,
+        mentorName: "Grace Hopper",
+      });
+      expect(detail.data.organisations[0]).toMatchObject({
+        id: organisationId,
+        label: "Primary organisation",
+      });
+      expect(detail.data.submissions.every((row) => row.organisationId === organisationId)).toBe(true);
+    }
   });
 
   it("reads GitHub status for a mentor prep pull request and still saves a score when GitHub cannot be read", async () => {

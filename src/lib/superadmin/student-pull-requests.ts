@@ -9,6 +9,7 @@ import { requireSuperAdminActor } from "@/lib/superadmin/access";
 
 export type StudentProgramPullRequest = {
   id: string;
+  studentUserId: string;
   studentName: string;
   organisationName: string;
   title: string;
@@ -23,6 +24,52 @@ export type StudentProgramPullRequest = {
   note: string;
   overall: string | null;
 };
+
+export type StudentProgramPullRequestSummary = {
+  studentUserId: string;
+  studentName: string;
+  programName: string;
+  campusName: string;
+  raised: number;
+  merged: number;
+  closed: number;
+};
+
+export type StudentPullRequestOrganisation = {
+  id: string;
+  name: string;
+  role: "PRIMARY" | "SECONDARY";
+};
+
+export type StudentPullRequestDetail = {
+  programId: string;
+  programName: string;
+  studentUserId: string;
+  studentName: string;
+  githubUsername: string | null;
+  organisations: StudentPullRequestOrganisation[];
+  submissions: StudentProgramPullRequest[];
+};
+
+export function contributionStatsLabel(input: { raised: number; merged: number; closed: number }): string {
+  return `${input.raised} Raised ${input.merged} merged ${input.closed} closed`;
+}
+
+/** Counts raised / merged / closed for one student's program pull requests. */
+export function summariseStudentPullRequests(
+  submissions: { status: RaisedPullRequestStatus }[],
+): { raised: number; merged: number; closed: number } {
+  let merged = 0;
+  let closed = 0;
+  for (const submission of submissions) {
+    if (submission.status === "Merged") {
+      merged += 1;
+    } else if (submission.status === "Closed") {
+      closed += 1;
+    }
+  }
+  return { raised: submissions.length, merged, closed };
+}
 
 const scoreSelect = {
   clarityScore: true,
@@ -41,11 +88,23 @@ function personName(user: { firstName: string; lastName: string }): string {
   return `${user.firstName} ${user.lastName}`;
 }
 
+function submissionStatus(mergedAt: Date | null, status?: string | null): RaisedPullRequestStatus {
+  if (mergedAt) {
+    return "Merged";
+  }
+  if (status === "CLOSED") {
+    return "Closed";
+  }
+  return "Open";
+}
+
 function presented(input: {
   id: string;
+  studentUserId: string;
   url: string;
   repository: string;
   mergedAt: Date | null;
+  submissionStatus?: string | null;
   studentName: string;
   organisationName: string;
   clarityScore: number | null;
@@ -66,13 +125,14 @@ function presented(input: {
       : null;
   return {
     id: input.id,
+    studentUserId: input.studentUserId,
     studentName: input.studentName,
     organisationName: input.organisationName,
     title: number > 0 ? `${input.repository}#${number}` : input.repository,
     url: input.url,
     repository: input.repository,
     number,
-    status: input.mergedAt ? "Merged" : "Open",
+    status: submissionStatus(input.mergedAt, input.submissionStatus),
     clarity: input.clarityScore,
     scope: input.scopeScore,
     evidence: input.evidenceScore,
@@ -82,24 +142,26 @@ function presented(input: {
   };
 }
 
-export async function listStudentPullRequests(
-  actorId: string,
-  programId?: string,
-): Promise<AdminSuccess<StudentProgramPullRequest[]> | AdminError> {
-  const actor = await requireSuperAdminActor(actorId, "prs");
-  if (!actor.ok) {
-    return actor;
-  }
-  if (programId !== undefined && !z.uuid().safeParse(programId).success) {
-    return adminInvalid("Program not found.");
-  }
-  if (!programId) {
-    return { ok: true, data: [] };
+async function programStudentPullRequests(
+  programId: string,
+  studentUserId?: string,
+): Promise<{ programName: string; rows: { createdAt: Date; campusName: string; view: StudentProgramPullRequest }[] } | null> {
+  const program = await db.program.findUnique({
+    where: { id: programId },
+    select: { id: true, name: true },
+  });
+  if (!program) {
+    return null;
   }
 
+  const studentFilter = studentUserId ? { userId: studentUserId } : undefined;
   const [prepRows, sprintRows] = await Promise.all([
     db.prepSubmission.findMany({
-      where: { programId, studentId: { not: null } },
+      where: {
+        programId,
+        studentId: { not: null },
+        ...(studentFilter ? { student: studentFilter } : {}),
+      },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -109,16 +171,33 @@ export async function listStudentPullRequests(
         createdAt: true,
         ...scoreSelect,
         organisation: { select: { name: true } },
-        student: { select: { user: { select: { firstName: true, lastName: true } } } },
+        student: {
+          select: {
+            universityName: true,
+            universityRef: { select: { name: true } },
+            user: { select: { id: true, firstName: true, lastName: true } },
+          },
+        },
       },
     }),
     db.sprintAssignment.findMany({
-      where: { enrollment: { programId } },
+      where: {
+        enrollment: {
+          programId,
+          ...(studentFilter ? { student: studentFilter } : {}),
+        },
+      },
       orderBy: { createdAt: "desc" },
       select: {
         createdAt: true,
         enrollment: {
           select: {
+            student: {
+              select: {
+                universityName: true,
+                universityRef: { select: { name: true } },
+              },
+            },
             organisations: {
               where: { role: "PRIMARY" },
               take: 1,
@@ -132,8 +211,9 @@ export async function listStudentPullRequests(
             githubPrUrl: true,
             repository: true,
             mergedAt: true,
+            status: true,
             ...scoreSelect,
-            student: { select: { user: { select: { firstName: true, lastName: true } } } },
+            student: { select: { user: { select: { id: true, firstName: true, lastName: true } } } },
           },
         },
       },
@@ -141,16 +221,19 @@ export async function listStudentPullRequests(
   ]);
 
   const seen = new Set<string>();
-  const rows: { createdAt: Date; view: StudentProgramPullRequest }[] = [];
+  const rows: { createdAt: Date; campusName: string; view: StudentProgramPullRequest }[] = [];
   for (const row of sprintRows) {
     seen.add(row.submission.githubPrUrl);
     rows.push({
       createdAt: row.createdAt,
+      campusName: row.enrollment.student.universityRef?.name ?? row.enrollment.student.universityName ?? "",
       view: presented({
         id: row.submission.id,
+        studentUserId: row.submission.student.user.id,
         url: row.submission.githubPrUrl,
         repository: row.submission.repository,
         mergedAt: row.submission.mergedAt,
+        submissionStatus: row.submission.status,
         studentName: personName(row.submission.student.user),
         organisationName: row.enrollment.organisations[0]?.organisation.name ?? "Primary organisation",
         clarityScore: row.submission.clarityScore,
@@ -167,8 +250,10 @@ export async function listStudentPullRequests(
     }
     rows.push({
       createdAt: row.createdAt,
+      campusName: row.student.universityRef?.name ?? row.student.universityName ?? "",
       view: presented({
         id: row.id,
+        studentUserId: row.student.user.id,
         url: row.githubPrUrl,
         repository: row.repository,
         mergedAt: row.mergedAt,
@@ -184,8 +269,154 @@ export async function listStudentPullRequests(
   }
 
   return {
+    programName: program.name,
+    rows: rows.sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime()),
+  };
+}
+
+export async function listStudentPullRequestSummaries(
+  actorId: string,
+  programId: string,
+): Promise<AdminSuccess<StudentProgramPullRequestSummary[]> | AdminError> {
+  const actor = await requireSuperAdminActor(actorId, "prs");
+  if (!actor.ok) {
+    return actor;
+  }
+  if (!z.uuid().safeParse(programId).success) {
+    return adminInvalid("Program not found.");
+  }
+
+  const listed = await programStudentPullRequests(programId);
+  if (!listed) {
+    return adminInvalid("Program not found.");
+  }
+
+  const byStudent = new Map<
+    string,
+    { studentName: string; campusName: string; statuses: RaisedPullRequestStatus[] }
+  >();
+  for (const row of listed.rows) {
+    const current = byStudent.get(row.view.studentUserId) ?? {
+      studentName: row.view.studentName,
+      campusName: row.campusName,
+      statuses: [],
+    };
+    if (!current.campusName && row.campusName) {
+      current.campusName = row.campusName;
+    }
+    current.statuses.push(row.view.status);
+    byStudent.set(row.view.studentUserId, current);
+  }
+
+  return {
     ok: true,
-    data: rows.sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime()).map((row) => row.view),
+    data: [...byStudent.entries()]
+      .map(([studentUserId, student]) => {
+        const stats = summariseStudentPullRequests(student.statuses.map((status) => ({ status })));
+        return {
+          studentUserId,
+          studentName: student.studentName,
+          programName: listed.programName,
+          campusName: student.campusName,
+          ...stats,
+        };
+      })
+      .sort((left, right) => right.raised - left.raised || left.studentName.localeCompare(right.studentName)),
+  };
+}
+
+export async function listStudentPullRequests(
+  actorId: string,
+  programId?: string,
+  studentUserId?: string,
+): Promise<AdminSuccess<StudentProgramPullRequest[]> | AdminError> {
+  const actor = await requireSuperAdminActor(actorId, "prs");
+  if (!actor.ok) {
+    return actor;
+  }
+  if (programId !== undefined && !z.uuid().safeParse(programId).success) {
+    return adminInvalid("Program not found.");
+  }
+  if (studentUserId !== undefined && !z.uuid().safeParse(studentUserId).success) {
+    return adminInvalid("Student not found.");
+  }
+  if (!programId) {
+    return { ok: true, data: [] };
+  }
+
+  const listed = await programStudentPullRequests(programId, studentUserId);
+  if (!listed) {
+    return adminInvalid("Program not found.");
+  }
+  return { ok: true, data: listed.rows.map((row) => row.view) };
+}
+
+export async function getStudentPullRequestDetail(
+  actorId: string,
+  programId: string,
+  studentUserId: string,
+): Promise<AdminSuccess<StudentPullRequestDetail> | AdminError> {
+  const actor = await requireSuperAdminActor(actorId, "prs");
+  if (!actor.ok) {
+    return actor;
+  }
+  if (!z.uuid().safeParse(programId).success) {
+    return adminInvalid("Program not found.");
+  }
+  if (!z.uuid().safeParse(studentUserId).success) {
+    return adminInvalid("Student not found.");
+  }
+
+  const [listed, enrollment, studentUser] = await Promise.all([
+    programStudentPullRequests(programId, studentUserId),
+    db.programEnrollment.findFirst({
+      where: { programId, student: { userId: studentUserId } },
+      select: {
+        organisations: {
+          where: { role: { in: ["PRIMARY", "SECONDARY"] } },
+          select: { role: true, organisation: { select: { id: true, name: true } } },
+        },
+      },
+    }),
+    db.user.findFirst({
+      where: { id: studentUserId, studentProfile: { isNot: null } },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        githubAccount: { select: { username: true } },
+      },
+    }),
+  ]);
+
+  if (!listed) {
+    return adminInvalid("Program not found.");
+  }
+
+  const submissions = listed.rows.map((row) => row.view);
+  if (!studentUser || submissions.length === 0) {
+    return adminInvalid("Student not found.");
+  }
+
+  const organisations = (enrollment?.organisations ?? [])
+    .map((choice) => ({
+      id: choice.organisation.id,
+      name: choice.organisation.name,
+      role: choice.role as "PRIMARY" | "SECONDARY",
+    }))
+    .sort((left, right) => left.role.localeCompare(right.role));
+
+  return {
+    ok: true,
+    data: {
+      programId,
+      programName: listed.programName,
+      studentUserId: studentUser.id,
+      studentName: personName(studentUser),
+      githubUsername: studentUser.githubAccount?.username ?? null,
+      organisations,
+      submissions,
+    },
   };
 }
 

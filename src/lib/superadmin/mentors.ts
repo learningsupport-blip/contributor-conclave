@@ -35,6 +35,7 @@ const mentorSelect = {
         orderBy: { program: { name: "asc" } },
         select: {
           organisationsUnlocked: true,
+          organisationChangeRequested: true,
           organisations: {
             orderBy: { createdAt: "asc" },
             select: { organisation: { select: { id: true, name: true } } },
@@ -73,6 +74,7 @@ function presentMentor(user: {
     organisationAssignments: { organisation: { id: string; name: string; approved: boolean } }[];
     programEnrollments: {
       organisationsUnlocked: boolean;
+      organisationChangeRequested: boolean;
       organisations: { organisation: { id: string; name: string } }[];
       program: {
         id: string;
@@ -103,6 +105,7 @@ function presentMentor(user: {
       programName: enrollment.program.name,
       choosesOrganisations: enrollment.program.mentorOrganisationCount > 0,
       organisationsUnlocked: enrollment.organisationsUnlocked,
+      organisationChangeRequested: enrollment.organisationChangeRequested,
       organisationCount: enrollment.program.mentorOrganisationCount,
       selectedIds: enrollment.organisations.map((organisation) => organisation.organisation.id),
       organisations: enrollment.organisations.map((organisation) => organisation.organisation),

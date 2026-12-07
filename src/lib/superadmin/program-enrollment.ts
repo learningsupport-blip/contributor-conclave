@@ -16,6 +16,10 @@ export type EnrollmentPerson = {
 };
 
 export type EnrolledMentor = EnrollmentPerson & {
+  organisationsUnlocked: boolean;
+  organisationChangeRequested: boolean;
+  selectedIds: string[];
+  organisationNames: string[];
   pods: { name: string; sprintName: string; weekNumber: number }[];
 };
 
@@ -106,6 +110,12 @@ export async function getProgramEnrollment(
       orderBy: { mentor: { user: { lastName: "asc" } } },
       take: 200,
       select: {
+        organisationsUnlocked: true,
+        organisationChangeRequested: true,
+        organisations: {
+          orderBy: { createdAt: "asc" },
+          select: { organisationId: true, organisation: { select: { name: true } } },
+        },
         mentor: {
           select: {
             user: { select: { id: true, firstName: true, lastName: true, email: true } },
@@ -171,6 +181,10 @@ export async function getProgramEnrollment(
           userId: enrollment.mentor.user.id,
           name: personName(enrollment.mentor.user.firstName, enrollment.mentor.user.lastName),
           email: enrollment.mentor.user.email,
+          organisationsUnlocked: enrollment.organisationsUnlocked,
+          organisationChangeRequested: enrollment.organisationChangeRequested,
+          selectedIds: enrollment.organisations.map((choice) => choice.organisationId),
+          organisationNames: enrollment.organisations.map((choice) => choice.organisation.name),
           pods: enrollment.mentor.pods.map((pod) => ({
             name: pod.name,
             sprintName: pod.month.sprintName,

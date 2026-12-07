@@ -6,6 +6,7 @@ import type { OrganisationFormState } from "@/app/actions/superadmin";
 import { requireScreen, requireMentor } from "@/lib/auth/authorization";
 import {
   enrollMentorInProgram,
+  requestMentorOrganisationChange,
   saveMentorProgramOrganisations,
   setMentorOrganisationsUnlocked,
   setMentorProgramOrganisations,
@@ -23,6 +24,7 @@ function organisationIds(formData: FormData): string[] {
 function refresh(programId: string, mentorUserId: string) {
   revalidatePath("/mentor");
   revalidatePath("/mentor/programs");
+  revalidatePath(`/superadmin/programs/${programId}/enrollment`);
   revalidatePath("/superadmin/mentors");
   revalidatePath(`/superadmin/mentors/${mentorUserId}`);
   revalidatePath(`/superadmin/programs/${programId}`);
@@ -54,6 +56,20 @@ export async function saveMentorProgramOrganisationsAction(
   const mentor = await requireMentor();
   const programId = text(formData, "programId");
   const result = await saveMentorProgramOrganisations(mentor.id, programId, organisationIds(formData));
+  if (!result.ok) {
+    return { formError: result.message };
+  }
+  refresh(programId, mentor.id);
+  return { saved: true };
+}
+
+export async function requestMentorOrganisationChangeAction(
+  _state: OrganisationFormState | undefined,
+  formData: FormData,
+): Promise<OrganisationFormState> {
+  const mentor = await requireMentor();
+  const programId = text(formData, "programId");
+  const result = await requestMentorOrganisationChange(mentor.id, programId);
   if (!result.ok) {
     return { formError: result.message };
   }

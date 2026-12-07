@@ -12,6 +12,10 @@ import {
   setEnrolledStudentOrganisations,
   setStudentOrganisationsUnlocked,
 } from "@/lib/superadmin/program-enrollment";
+import {
+  setEnrolledMentorOrganisations,
+  setEnrolledMentorOrganisationsUnlocked,
+} from "@/lib/mentor/program-enrollment";
 
 function text(formData: FormData, name: string): string {
   const value = formData.get(name);
@@ -114,5 +118,45 @@ export async function setEnrolledStudentOrganisationsAction(
     return { formError: result.message };
   }
   refresh(programId);
+  return { saved: true };
+}
+
+export async function setEnrolledMentorOrganisationsUnlockedAction(
+  _state: OrganisationFormState | undefined,
+  formData: FormData,
+): Promise<OrganisationFormState> {
+  const actor = await requireScreen("programs");
+  const programId = text(formData, "programId");
+  const result = await setEnrolledMentorOrganisationsUnlocked(
+    actor.id,
+    programId,
+    text(formData, "userId"),
+    text(formData, "unlocked") === "true",
+  );
+  if (!result.ok) {
+    return { formError: result.message };
+  }
+  refresh(programId);
+  revalidatePath(`/superadmin/mentors/${text(formData, "userId")}`);
+  return { saved: true };
+}
+
+export async function setEnrolledMentorOrganisationsAction(
+  _state: OrganisationFormState | undefined,
+  formData: FormData,
+): Promise<OrganisationFormState> {
+  const actor = await requireScreen("programs");
+  const programId = text(formData, "programId");
+  const result = await setEnrolledMentorOrganisations(
+    actor.id,
+    programId,
+    text(formData, "userId"),
+    formData.getAll("organisationIds").flatMap((value) => (typeof value === "string" ? [value] : [])),
+  );
+  if (!result.ok) {
+    return { formError: result.message };
+  }
+  refresh(programId);
+  revalidatePath(`/superadmin/mentors/${text(formData, "userId")}`);
   return { saved: true };
 }

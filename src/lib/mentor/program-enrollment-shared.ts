@@ -19,6 +19,7 @@ export type MentorProgramOffer = {
 export type MentorProgramChoice = MentorProgramOffer & {
   choosesOrganisations: boolean;
   organisationsUnlocked: boolean;
+  organisationChangeRequested: boolean;
   selectedIds: string[];
   options: { id: string; name: string }[];
 };

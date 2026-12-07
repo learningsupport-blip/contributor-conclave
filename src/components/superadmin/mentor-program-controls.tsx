@@ -50,7 +50,11 @@ function ProgramChoices({
             {program.organisationsUnlocked ? "Lock organisations" : "Unlock organisations"}
           </SubmitButton>
           <p className="text-sm text-ink/70 dark:text-paper/70">
-            {program.organisationsUnlocked ? "This mentor can change organisations." : "Organisation locked."}
+            {program.organisationChangeRequested
+              ? "Change requested. Update the organisations from the approved list."
+              : program.organisationsUnlocked
+                ? "This mentor can change organisations."
+                : "Organisation locked."}
           </p>
           {lockState?.formError ? (
             <p role="alert" className="text-sm text-red-700 dark:text-red-400">

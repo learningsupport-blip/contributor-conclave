@@ -9,11 +9,14 @@ import {
   enrollStudentOnProgramAction,
   removeMentorFromProgramAction,
   removeStudentFromProgramAction,
+  setEnrolledMentorOrganisationsAction,
+  setEnrolledMentorOrganisationsUnlockedAction,
   setEnrolledStudentOrganisationsAction,
   setStudentOrganisationsUnlockedAction,
 } from "@/app/actions/program-membership";
 import type { OrganisationFormState } from "@/app/actions/superadmin";
 import { SubmitButton } from "@/components/auth/submit-button";
+import { MentorOrganisationFields } from "@/components/mentor/organisation-fields";
 import { buttonCorners, controlClass, focusRing } from "@/components/ui/styles";
 import { enrollmentListScrolls, matchingRoster } from "@/lib/superadmin/enrollment-roster";
 
@@ -24,6 +27,10 @@ type EnrollmentPerson = {
 };
 
 type EnrolledMentor = EnrollmentPerson & {
+  organisationsUnlocked: boolean;
+  organisationChangeRequested: boolean;
+  selectedIds: string[];
+  organisationNames: string[];
   pods: { name: string; sprintName: string; weekNumber: number }[];
 };
 
@@ -125,17 +132,105 @@ function ClosedColumn({ title, message }: { title: string; message: string }) {
   );
 }
 
-function RemoveMentorRow({ person, programId }: { person: EnrolledMentor; programId: string }) {
+function EnrolledMentorRow({
+  person,
+  programId,
+  organisationCount,
+  organisations,
+}: {
+  person: EnrolledMentor;
+  programId: string;
+  organisationCount: number;
+  organisations: { id: string; name: string }[];
+}) {
+  const [lockState, lockAction, lockPending] = useActionState(setEnrolledMentorOrganisationsUnlockedAction, undefined);
+  const [organisationState, organisationAction, organisationPending] = useActionState(setEnrolledMentorOrganisationsAction, undefined);
+  const chooses = organisationCount > 0;
+  const canChange = chooses && (person.organisationsUnlocked || person.organisationChangeRequested);
+  const ready = organisations.length >= organisationCount;
+
+  return (
+    <li className="flex flex-col gap-3 border border-ink/10 px-3 py-3 dark:border-paper/10">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="font-medium">{person.name}</p>
+          <p className="text-sm text-ink/70 dark:text-paper/70">{person.email}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {chooses ? (
+            <form action={lockAction}>
+              <input type="hidden" name="programId" value={programId} />
+              <input type="hidden" name="userId" value={person.userId} />
+              <input type="hidden" name="unlocked" value={person.organisationsUnlocked ? "false" : "true"} />
+              <button type="submit" disabled={lockPending} className={quietButton}>
+                {lockPending ? "Please wait…" : person.organisationsUnlocked ? "Lock" : "Unlock"}
+              </button>
+            </form>
+          ) : null}
+          <RemoveMentorButton person={person} programId={programId} />
+        </div>
+      </div>
+      {chooses ? (
+        <>
+          <div className="grid gap-3 sm:grid-cols-3">
+            {Array.from({ length: organisationCount }, (_, index) => (
+              <p key={index} className="text-sm">
+                <span className="font-medium">Organisation {index + 1}</span>
+                <span className="mt-1 block">{person.organisationNames[index] ?? "Not chosen"}</span>
+              </p>
+            ))}
+          </div>
+          <p className="text-sm text-ink/70 dark:text-paper/70">
+            {person.organisationChangeRequested
+              ? "Change requested. Update the organisations from the approved list."
+              : person.organisationsUnlocked
+                ? "Unlocked. This mentor can change these organisations."
+                : "Locked. The mentor cannot change these."}
+          </p>
+          {canChange ? (
+            ready ? (
+              <form action={organisationAction} className="flex flex-col items-start gap-3">
+                <input type="hidden" name="programId" value={programId} />
+                <input type="hidden" name="userId" value={person.userId} />
+                <MentorOrganisationFields
+                  key={person.selectedIds.join(",")}
+                  options={organisations}
+                  selectedIds={person.selectedIds}
+                  count={organisationCount}
+                />
+                {organisationState?.formError ? (
+                  <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+                    {organisationState.formError}
+                  </p>
+                ) : null}
+                <SubmitButton pending={organisationPending} pendingLabel="Saving…">
+                  Save
+                </SubmitButton>
+              </form>
+            ) : (
+              <p className="text-sm text-ink/70 dark:text-paper/70">
+                Link at least {organisationCount} approved organisations before assigning them.
+              </p>
+            )
+          ) : null}
+        </>
+      ) : null}
+      {lockState?.formError ? (
+        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+          {lockState.formError}
+        </p>
+      ) : null}
+    </li>
+  );
+}
+
+function RemoveMentorButton({ person, programId }: { person: EnrolledMentor; programId: string }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [state, formAction, pending] = useActionState(removeMentorFromProgramAction, undefined);
 
   return (
-    <li className="flex flex-wrap items-center justify-between gap-3 border border-ink/10 px-3 py-3 dark:border-paper/10">
-      <div>
-        <p className="font-medium">{person.name}</p>
-        <p className="text-sm text-ink/70 dark:text-paper/70">{person.email}</p>
-      </div>
+    <>
       <button type="button" className={quietButton} onClick={() => dialogRef.current?.showModal()}>
         Remove from program
       </button>
@@ -174,7 +269,7 @@ function RemoveMentorRow({ person, programId }: { person: EnrolledMentor; progra
           </p>
         ) : null}
       </dialog>
-    </li>
+    </>
   );
 }
 
@@ -507,7 +602,15 @@ export function ProgramEnrollmentBoard({
             title="Enrolled"
             people={mentors.enrolled}
             empty="No mentors are enrolled."
-            renderPerson={(person) => <RemoveMentorRow key={person.userId} person={person} programId={programId} />}
+            renderPerson={(person) => (
+              <EnrolledMentorRow
+                key={person.userId}
+                person={person}
+                programId={programId}
+                organisationCount={mentorOrganisationCount}
+                organisations={organisations}
+              />
+            )}
           />
           {enrollmentClosed ? (
             <ClosedColumn title="Not enrolled" message={enrollmentClosed} />

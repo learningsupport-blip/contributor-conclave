@@ -64,6 +64,7 @@ export async function listMentorPrograms(userId: string): Promise<AdminSuccess<{
           },
         },
         organisationsUnlocked: true,
+        organisationChangeRequested: true,
         organisations: { select: { organisationId: true } },
       },
     }),
@@ -86,6 +87,7 @@ export async function listMentorPrograms(userId: string): Promise<AdminSuccess<{
         spanLabel: spanLabel(enrollment.program.startsOn, enrollment.program.endsOn),
         choosesOrganisations: enrollment.program.mentorOrganisationCount > 0,
         organisationsUnlocked: enrollment.organisationsUnlocked,
+        organisationChangeRequested: enrollment.organisationChangeRequested,
         organisationCount: enrollment.program.mentorOrganisationCount,
         selectedIds: enrollment.organisations.map((organisation) => organisation.organisationId),
         options: enrollment.program.organisations.map((link) => link.organisation),
@@ -217,7 +219,43 @@ export async function saveMentorProgramOrganisations(
   if (!actor.ok) {
     return actor;
   }
-  return writeOrganisations(actor.data.mentorId, programId, organisationIds, actor.data.userId, true);
+  return writeOrganisations(actor.data.mentorId, programId, organisationIds, actor.data.userId, "mentor");
+}
+
+export async function requestMentorOrganisationChange(
+  userId: string,
+  programId: string,
+): Promise<AdminSuccess<{ id: string }> | AdminError> {
+  const actor = await requireMentorActor(userId);
+  if (!actor.ok) {
+    return actor;
+  }
+  if (!z.uuid().safeParse(programId).success) {
+    return adminInvalid("Choose a program.");
+  }
+  const enrollment = await db.mentorProgramEnrollment.findUnique({
+    where: { mentorId_programId: { mentorId: actor.data.mentorId, programId } },
+    select: {
+      id: true,
+      organisationChangeRequested: true,
+      organisations: { select: { organisationId: true } },
+      program: { select: { mentorOrganisationCount: true } },
+    },
+  });
+  if (!enrollment) {
+    return adminInvalid("Enroll in the program before requesting a change.");
+  }
+  const required = enrollment.program.mentorOrganisationCount;
+  if (required < 1 || enrollment.organisations.length !== required) {
+    return adminInvalid("Choose your organisations before requesting a change.");
+  }
+  if (!enrollment.organisationChangeRequested) {
+    await db.mentorProgramEnrollment.update({
+      where: { id: enrollment.id },
+      data: { organisationChangeRequested: true },
+    });
+  }
+  return { ok: true, data: { id: enrollment.id } };
 }
 
 export async function setMentorOrganisationsUnlocked(
@@ -261,7 +299,51 @@ export async function setMentorProgramOrganisations(
   if (!mentor) {
     return adminInvalid("Choose a mentor.");
   }
-  return writeOrganisations(mentor.id, programId, organisationIds, actor.data.id, false);
+  return writeOrganisations(mentor.id, programId, organisationIds, actor.data.id, "override");
+}
+
+export async function setEnrolledMentorOrganisations(
+  actorId: string,
+  programId: string,
+  mentorUserId: string,
+  organisationIds: string[],
+): Promise<AdminSuccess<{ id: string }> | AdminError> {
+  const actor = await requireSuperAdminActor(actorId, "programs");
+  if (!actor.ok) {
+    return actor;
+  }
+  if (!z.uuid().safeParse(mentorUserId).success) {
+    return adminInvalid("Choose a mentor.");
+  }
+  const mentor = await db.mentorProfile.findUnique({ where: { userId: mentorUserId }, select: { id: true } });
+  if (!mentor) {
+    return adminInvalid("Choose a mentor.");
+  }
+  return writeOrganisations(mentor.id, programId, organisationIds, actor.data.id, "requested");
+}
+
+export async function setEnrolledMentorOrganisationsUnlocked(
+  actorId: string,
+  programId: string,
+  mentorUserId: string,
+  unlocked: boolean,
+): Promise<AdminSuccess<{ id: string }> | AdminError> {
+  const actor = await requireSuperAdminActor(actorId, "programs");
+  if (!actor.ok) {
+    return actor;
+  }
+  if (!z.uuid().safeParse(mentorUserId).success || !z.uuid().safeParse(programId).success) {
+    return adminInvalid("Choose a mentor and a program.");
+  }
+  const enrollment = await db.mentorProgramEnrollment.findFirst({
+    where: { programId, mentor: { userId: mentorUserId } },
+    select: { id: true },
+  });
+  if (!enrollment) {
+    return adminInvalid("This mentor is not enrolled in that program.");
+  }
+  await db.mentorProgramEnrollment.update({ where: { id: enrollment.id }, data: { organisationsUnlocked: unlocked } });
+  return { ok: true, data: { id: enrollment.id } };
 }
 
 async function writeOrganisations(
@@ -269,7 +351,7 @@ async function writeOrganisations(
   programId: string,
   organisationIds: string[],
   assignedById: string,
-  requireUnlocked: boolean,
+  mode: "mentor" | "override" | "requested",
 ): Promise<AdminSuccess<{ id: string }> | AdminError> {
   if (!z.uuid().safeParse(programId).success) {
     return adminInvalid("Choose a program.");
@@ -290,12 +372,20 @@ async function writeOrganisations(
   }
   const enrollment = await db.mentorProgramEnrollment.findUnique({
     where: { mentorId_programId: { mentorId, programId } },
-    select: { id: true, organisationsUnlocked: true, organisations: { select: { organisationId: true } } },
+    select: {
+      id: true,
+      organisationsUnlocked: true,
+      organisationChangeRequested: true,
+      organisations: { select: { organisationId: true } },
+    },
   });
   if (!enrollment) {
     return adminInvalid("Enroll in this program before choosing organisations.");
   }
-  if (requireUnlocked && !enrollment.organisationsUnlocked) {
+  if (mode === "mentor" && !enrollment.organisationsUnlocked) {
+    return adminInvalid("Organisation locked.");
+  }
+  if (mode === "requested" && !enrollment.organisationsUnlocked && !enrollment.organisationChangeRequested) {
     return adminInvalid("Organisation locked.");
   }
   await replaceOrganisations({
@@ -305,5 +395,11 @@ async function writeOrganisations(
     organisationIds: [...new Set(organisationIds)],
     assignedById,
   });
+  if (mode !== "mentor") {
+    await db.mentorProgramEnrollment.update({
+      where: { id: enrollment.id },
+      data: { organisationChangeRequested: false },
+    });
+  }
   return { ok: true, data: { id: enrollment.id } };
 }

@@ -22,6 +22,7 @@ export type ManagedMentor = {
     programName: string;
     choosesOrganisations: boolean;
     organisationsUnlocked: boolean;
+    organisationChangeRequested: boolean;
     organisationCount: number;
     selectedIds: string[];
     organisations: { id: string; name: string }[];

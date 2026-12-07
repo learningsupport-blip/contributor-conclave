@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 
-import { enrollMentorInProgramAction, saveMentorProgramOrganisationsAction } from "@/app/actions/mentor-programs";
+import { enrollMentorInProgramAction, requestMentorOrganisationChangeAction, saveMentorProgramOrganisationsAction } from "@/app/actions/mentor-programs";
 import type { OrganisationFormState } from "@/app/actions/superadmin";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { MentorOrganisationFields } from "@/components/mentor/organisation-fields";
-import { focusRing } from "@/components/ui/styles";
+import { buttonCorners, focusRing } from "@/components/ui/styles";
 import { mentorEnrollmentGuidelines, type MentorProgramChoice, type MentorProgramOffer } from "@/lib/mentor/program-enrollment-shared";
 
 function programAreas(programId: string) {
@@ -17,6 +17,27 @@ function programAreas(programId: string) {
     { href: `/mentor/programs/${programId}/pods`, label: "Assigned Pods" },
     { href: `/mentor/programs/${programId}/pull-requests`, label: "Assigned PRs" },
   ];
+}
+
+function MentorOrganisationChangeRequest({ programId, requested }: { programId: string; requested: boolean }) {
+  const [state, action, pending] = useActionState(requestMentorOrganisationChangeAction, undefined as OrganisationFormState | undefined);
+  if (requested || state?.saved) {
+    return <p className="text-sm text-ink/70 dark:text-paper/70">Change requested. An administrator will update these after consulting you.</p>;
+  }
+
+  return (
+    <form action={action}>
+      <input type="hidden" name="programId" value={programId} />
+      <button
+        type="submit"
+        disabled={pending}
+        className={`inline-flex h-10 items-center justify-center border border-ink/20 px-4 text-sm font-medium disabled:opacity-60 dark:border-paper/20 ${buttonCorners} ${focusRing}`}
+      >
+        {pending ? "Requesting…" : "Request Change"}
+      </button>
+      <FormError message={state?.formError} />
+    </form>
+  );
 }
 
 function FormError({ message }: { message?: string }) {
@@ -163,6 +184,9 @@ function ProgramCard({ program }: { program: MentorProgramChoice }) {
           <div className="mt-4 flex flex-col gap-3">
             <h3 className="text-sm font-medium">Organisation management</h3>
             <p className="text-sm font-medium">Organisation locked</p>
+            {program.selectedIds.length === program.organisationCount ? (
+              <MentorOrganisationChangeRequest programId={program.id} requested={program.organisationChangeRequested} />
+            ) : null}
             {program.selectedIds.length === 0 ? (
               <p className="text-sm text-ink/70 dark:text-paper/70">No organisation chosen yet.</p>
             ) : (

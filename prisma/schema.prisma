@@ -821,6 +821,7 @@ model MentorProgramEnrollment {
   mentorId               String   @map("mentor_id") @db.Uuid
   programId              String   @map("program_id") @db.Uuid
   organisationsUnlocked  Boolean  @default(false) @map("organisations_unlocked")
+  organisationChangeRequested Boolean @default(false) @map("organisation_change_requested")
   createdAt              DateTime @default(now()) @map("created_at")
 
   mentor        MentorProfile                @relation(fields: [mentorId], references: [id], onDelete: Cascade)

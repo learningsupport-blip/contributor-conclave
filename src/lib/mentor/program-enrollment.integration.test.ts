@@ -6,7 +6,9 @@ import { db } from "@/lib/db";
 import {
   enrollMentorInProgram,
   listMentorPrograms,
+  requestMentorOrganisationChange,
   saveMentorProgramOrganisations,
+  setEnrolledMentorOrganisations,
   setMentorOrganisationsUnlocked,
   setMentorProgramOrganisations,
 } from "@/lib/mentor/program-enrollment";
@@ -158,5 +160,23 @@ describe("mentor program enrollment", () => {
     expect(shown?.choosesOrganisations).toBe(true);
     expect(shown?.organisationsUnlocked).toBe(true);
     expect(shown?.organisations.map((organisation) => organisation.id).sort()).toEqual([...swapped].sort());
+
+    expect((await setMentorOrganisationsUnlocked(superadminId, mentorUserId, programId, false)).ok).toBe(true);
+    expect((await setEnrolledMentorOrganisations(superadminId, programId, mentorUserId, approvedIds)).ok).toBe(false);
+    expect((await requestMentorOrganisationChange(mentorUserId, programId)).ok).toBe(true);
+    const requested = await db.mentorProgramEnrollment.findFirst({
+      where: { programId, mentor: { userId: mentorUserId } },
+      select: { organisationChangeRequested: true },
+    });
+    expect(requested?.organisationChangeRequested).toBe(true);
+    const nextChoice = [second, third, first];
+    expect((await setEnrolledMentorOrganisations(superadminId, programId, mentorUserId, nextChoice)).ok).toBe(true);
+    const fulfilled = await db.mentorProgramEnrollment.findFirst({
+      where: { programId, mentor: { userId: mentorUserId } },
+      select: { organisationChangeRequested: true, organisations: { select: { organisationId: true } } },
+    });
+    expect(fulfilled?.organisationChangeRequested).toBe(false);
+    expect(fulfilled?.organisations.map((organisation) => organisation.organisationId).sort()).toEqual([...nextChoice].sort());
+    expect((await setEnrolledMentorOrganisations(superadminId, programId, mentorUserId, approvedIds)).ok).toBe(false);
   });
 });

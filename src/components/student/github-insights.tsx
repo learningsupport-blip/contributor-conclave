@@ -21,7 +21,13 @@ import { formatDay, formatTimestamp } from "@/lib/student/labels";
 
 const card = "rounded-2xl border border-ink/10 bg-white/50 p-4 sm:p-5 dark:border-paper/15 dark:bg-paper/[0.04]";
 
-export async function GitHubInsights({ username }: { username: string | null }) {
+export async function GitHubInsights({
+  username,
+  showCalendar = true,
+}: {
+  username: string | null;
+  showCalendar?: boolean;
+}) {
   const updatedAt = formatTimestamp(new Date());
 
   if (!username) {
@@ -92,22 +98,24 @@ export async function GitHubInsights({ username }: { username: string | null }) 
       {!recentPulls.ok ? <GitHubGate result={recentPulls}>{() => null}</GitHubGate> : null}
       {!calendar.ok ? <GitHubGate result={calendar}>{() => null}</GitHubGate> : null}
 
-      <section className={card}>
-        <h2 className="text-lg font-semibold">Contribution calendar</h2>
-        <div className="mt-4">
-          {activityCalendar && activityCalendar.days.length > 0 ? (
-            <ContributionCalendar calendar={activityCalendar} />
-          ) : calendar.ok ? (
-            <p className="text-ink/75 dark:text-paper/75">
-              GitHub returned no contribution days for this account.
-            </p>
-          ) : (
-            <p className="text-sm text-ink/70 dark:text-paper/70">
-              The calendar appears when contribution history loads.
-            </p>
-          )}
-        </div>
-      </section>
+      {showCalendar ? (
+        <section className={card}>
+          <h2 className="text-lg font-semibold">Contribution calendar</h2>
+          <div className="mt-4">
+            {activityCalendar && activityCalendar.days.length > 0 ? (
+              <ContributionCalendar calendar={activityCalendar} />
+            ) : calendar.ok ? (
+              <p className="text-ink/75 dark:text-paper/75">
+                GitHub returned no contribution days for this account.
+              </p>
+            ) : (
+              <p className="text-sm text-ink/70 dark:text-paper/70">
+                The calendar appears when contribution history loads.
+              </p>
+            )}
+          </div>
+        </section>
+      ) : null}
 
       <section className={card}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -247,6 +255,22 @@ export async function GitHubInsights({ username }: { username: string | null }) 
           </div>
         </section>
       </div>
+    </div>
+  );
+}
+
+export async function ProfileContributionCalendar({ username }: { username: string | null }) {
+  if (!username) {
+    return null;
+  }
+  const calendar = await github.getContributionCalendar(username);
+  const activityCalendar = calendar.ok ? contributionsSince(calendar.data) : null;
+  if (!activityCalendar || activityCalendar.days.length === 0) {
+    return null;
+  }
+  return (
+    <div className="w-full min-w-0">
+      <ContributionCalendar calendar={activityCalendar} months />
     </div>
   );
 }

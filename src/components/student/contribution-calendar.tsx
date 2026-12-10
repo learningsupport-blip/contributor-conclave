@@ -8,6 +8,20 @@ const levelClass = [
   "bg-ink dark:bg-paper",
 ];
 
+function weekMonthLabels(days: { date: string }[]): { week: number; name: string }[] {
+  const labels: { week: number; name: string }[] = [];
+  let previous = "";
+  days.forEach((day, index) => {
+    const month = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" }).format(new Date(`${day.date}T00:00:00Z`));
+    if (month === previous) {
+      return;
+    }
+    previous = month;
+    labels.push({ week: Math.floor(index / 7), name: month });
+  });
+  return labels;
+}
+
 function level(count: number, max: number): number {
   if (count <= 0 || max <= 0) {
     return 0;
@@ -25,25 +39,21 @@ function level(count: number, max: number): number {
   return 4;
 }
 
-export function ContributionCalendar({ calendar }: { calendar: GitHubContributionCalendar }) {
+export function ContributionCalendar({
+  calendar,
+  months = false,
+}: {
+  calendar: GitHubContributionCalendar;
+  months?: boolean;
+}) {
   const max = calendar.days.reduce((highest, day) => Math.max(highest, day.count), 0);
-  const totalLabel = `${calendar.total} ${calendar.total === 1 ? "contribution" : "contributions"} from November 2026`;
+  const monthLabels = months ? weekMonthLabels(calendar.days) : [];
 
   return (
-    <figure className="relative flex flex-col gap-4">
-      <figcaption className="flex flex-wrap items-end justify-between gap-3 text-sm text-ink/80 dark:text-paper/80">
-        <span>{totalLabel}. Each square is one day. Darker green means more contributions that day.</span>
-        <span className="inline-flex items-center gap-1 text-xs">
-          Less
-          {levelClass.map((color) => (
-            <span key={color} aria-hidden="true" className={`size-3 rounded-[2px] ${color}`} />
-          ))}
-          More
-        </span>
-      </figcaption>
-      <div className="overflow-x-auto">
+    <figure className="relative flex w-full min-w-0 flex-col gap-4">
+      <div className={months ? "min-w-0 overflow-visible" : "overflow-x-auto"}>
         <div className="flex gap-2">
-          <div aria-hidden="true" className="grid grid-rows-7 gap-[3px] text-[10px] leading-3 text-ink/70 dark:text-paper/70">
+          <div aria-hidden="true" className="grid shrink-0 grid-rows-7 gap-[3px] text-[10px] leading-3 text-ink/70 dark:text-paper/70">
             <span />
             <span>Mon</span>
             <span />
@@ -52,14 +62,29 @@ export function ContributionCalendar({ calendar }: { calendar: GitHubContributio
             <span>Fri</span>
             <span />
           </div>
-          <div aria-hidden="true" className="grid w-max grid-flow-col grid-rows-7 gap-[3px]">
-            {calendar.days.map((day) => (
-              <span
-                key={day.date}
-                title={`${day.date}: ${day.count}`}
-                className={`size-3 rounded-[2px] ${levelClass[level(day.count, max)]}`}
-              />
-            ))}
+          <div className="min-w-0">
+            <div aria-hidden="true" className="grid w-max grid-flow-col grid-rows-7 gap-[3px]">
+              {calendar.days.map((day) => {
+                const shade = level(day.count, max);
+                const empty = months ? "bg-ink/10 dark:bg-paper/15" : levelClass[0];
+                return (
+                  <span
+                    key={day.date}
+                    title={`${day.date}: ${day.count}`}
+                    className={`size-3 rounded-[3px] ${shade === 0 ? empty : levelClass[shade]}`}
+                  />
+                );
+              })}
+            </div>
+            {months ? (
+              <div aria-hidden="true" className="relative mt-2 h-4 text-[10px] text-ink/70 dark:text-paper/70">
+                {monthLabels.map((label) => (
+                  <span key={label.week} className="absolute whitespace-nowrap" style={{ left: `calc(${label.week} * (0.75rem + 3px))` }}>
+                    {label.name}
+                  </span>
+                ))}
+              </div>
+            ) : null}
           </div>
         </div>
       </div>

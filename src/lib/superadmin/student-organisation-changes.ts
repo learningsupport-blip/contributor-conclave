@@ -176,6 +176,8 @@ export function presentOrganisationChanges(changes: OrganisationChangeRow[]): Or
     id: change.id,
     changedAt: formatDay(change.changedAt),
     removedNames: [change.removedPrimary?.name, change.removedSecondary?.name].filter((name): name is string => Boolean(name)),
+    primaryChanged: change.removedPrimary !== null,
+    secondaryChanged: change.removedSecondary !== null,
     nextPrimaryName: change.nextPrimary.name,
     nextSecondaryName: change.nextSecondary.name,
     pullRequests: change.pullRequests.map((row) => ({

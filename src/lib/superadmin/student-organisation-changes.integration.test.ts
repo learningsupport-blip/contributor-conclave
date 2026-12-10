@@ -7,6 +7,7 @@ import { createProduct } from "@/lib/superadmin/products";
 import { createProgram } from "@/lib/superadmin/programs";
 import { setEnrolledStudentOrganisations, setStudentOrganisationsUnlocked } from "@/lib/superadmin/program-enrollment";
 import { getStudentPullRequestDetail } from "@/lib/superadmin/student-pull-requests";
+import { movedOrganisationCount, roleChangeCount } from "@/lib/student/organisation-change";
 import { insertUser, removeFixtures } from "@/test/fixtures";
 
 const domain = "@student-org-change.example";
@@ -223,5 +224,131 @@ describe("student organisation change history", () => {
       (await setEnrolledStudentOrganisations(superadminId, program.data.id, student.id, primary.data.id, replacement.data.id)).ok,
     ).toBe(true);
     expect(await db.studentOrganisationChange.count({ where: { enrollmentId: enrollment.id } })).toBe(2);
+  });
+
+  it("counts a replacement with no pull request on the role, and moves a replacement that has one into Other", async () => {
+    const suffix = `${superadminId.slice(0, 6)}-empty`;
+    const student = await insertUser({
+      role: "STUDENT",
+      email: `empty${domain}`,
+      firstName: "Empty",
+      lastName: "Change",
+    });
+    const profileId = student.studentProfile?.id;
+    expect(profileId).toBeTruthy();
+    if (!profileId) {
+      return;
+    }
+
+    const product = await createProduct(superadminId, {
+      category: "NIAT",
+      name: `Org change empty ${suffix}`,
+      associateAllCampuses: false,
+      profileVerificationEnabled: false,
+    });
+    const primary = await createOrganisation(superadminId, {
+      name: `Org change empty primary ${suffix}`,
+      program: "GSOC",
+      websiteUrl: "https://org-change-empty-primary.example",
+      repositoryUrl: "https://github.com/org-change-empty-primary",
+      technologies: ["React"],
+    });
+    const secondary = await createOrganisation(superadminId, {
+      name: `Org change empty secondary ${suffix}`,
+      program: "GSOC",
+      websiteUrl: "https://org-change-empty-secondary.example",
+      repositoryUrl: "https://github.com/org-change-empty-secondary",
+      technologies: ["Go"],
+    });
+    const nextSecondary = await createOrganisation(superadminId, {
+      name: `Org change empty next secondary ${suffix}`,
+      program: "GSOC",
+      websiteUrl: "https://org-change-empty-next-secondary.example",
+      repositoryUrl: "https://github.com/org-change-empty-next-secondary",
+      technologies: ["Rust"],
+    });
+    const nextPrimary = await createOrganisation(superadminId, {
+      name: `Org change empty next primary ${suffix}`,
+      program: "GSOC",
+      websiteUrl: "https://org-change-empty-next-primary.example",
+      repositoryUrl: "https://github.com/org-change-empty-next-primary",
+      technologies: ["Python"],
+    });
+    expect(product.ok && primary.ok && secondary.ok && nextSecondary.ok && nextPrimary.ok).toBe(true);
+    if (!product.ok || !primary.ok || !secondary.ok || !nextSecondary.ok || !nextPrimary.ok) {
+      return;
+    }
+
+    const program = await createProgram(superadminId, {
+      name: `Org change empty ${suffix}`,
+      productIds: [product.data.id],
+      organisationIds: [primary.data.id, secondary.data.id],
+      startsOn: new Date("2026-12-01T00:00:00.000Z"),
+      endsOn: new Date("2027-02-28T00:00:00.000Z"),
+    });
+    expect(program.ok).toBe(true);
+    if (!program.ok) {
+      return;
+    }
+    await db.programOrganisation.createMany({
+      data: [
+        { programId: program.data.id, organisationId: nextSecondary.data.id },
+        { programId: program.data.id, organisationId: nextPrimary.data.id },
+      ],
+    });
+    await db.programEnrollment.create({
+      data: {
+        programId: program.data.id,
+        studentId: profileId,
+        acknowledgedAt: new Date(),
+        organisations: {
+          create: [
+            { organisationId: primary.data.id, role: "PRIMARY" },
+            { organisationId: secondary.data.id, role: "SECONDARY" },
+          ],
+        },
+      },
+    });
+    const primaryUrl = `https://github.com/org-change-empty/site/pull/1-${suffix}`;
+    await db.prepSubmission.create({
+      data: {
+        programId: program.data.id,
+        organisationId: primary.data.id,
+        studentId: profileId,
+        githubPrUrl: primaryUrl,
+        repository: "org-change-empty/site",
+        raisedOn: new Date("2026-11-10T00:00:00.000Z"),
+      },
+    });
+
+    expect((await setStudentOrganisationsUnlocked(superadminId, program.data.id, student.id, true)).ok).toBe(true);
+    expect(
+      (await setEnrolledStudentOrganisations(superadminId, program.data.id, student.id, primary.data.id, nextSecondary.data.id)).ok,
+    ).toBe(true);
+
+    const withoutPullRequest = await getStudentPullRequestDetail(superadminId, program.data.id, student.id, quietGitHub);
+    expect(withoutPullRequest.ok).toBe(true);
+    if (!withoutPullRequest.ok) {
+      return;
+    }
+    expect(withoutPullRequest.data.otherSubmissions).toEqual([]);
+    expect(withoutPullRequest.data.submissions.map((row) => row.url)).toEqual([primaryUrl]);
+    expect(movedOrganisationCount(withoutPullRequest.data.organisationChanges)).toBe(0);
+    expect(roleChangeCount(withoutPullRequest.data.organisationChanges, "SECONDARY")).toBe(1);
+    expect(roleChangeCount(withoutPullRequest.data.organisationChanges, "PRIMARY")).toBe(0);
+
+    expect(
+      (await setEnrolledStudentOrganisations(superadminId, program.data.id, student.id, nextPrimary.data.id, nextSecondary.data.id)).ok,
+    ).toBe(true);
+    const withPullRequest = await getStudentPullRequestDetail(superadminId, program.data.id, student.id, quietGitHub);
+    expect(withPullRequest.ok).toBe(true);
+    if (!withPullRequest.ok) {
+      return;
+    }
+    expect(withPullRequest.data.submissions).toEqual([]);
+    expect(withPullRequest.data.otherSubmissions.map((row) => row.url)).toEqual([primaryUrl]);
+    expect(withPullRequest.data.otherSubmissions[0]?.organisationName).toBe(primary.data.name);
+    expect(movedOrganisationCount(withPullRequest.data.organisationChanges)).toBe(1);
+    expect(roleChangeCount(withPullRequest.data.organisationChanges, "PRIMARY")).toBe(1);
   });
 });

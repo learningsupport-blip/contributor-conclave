@@ -11,6 +11,8 @@ export type OrganisationChangeView = {
   id: string;
   changedAt: string;
   removedNames: string[];
+  primaryChanged: boolean;
+  secondaryChanged: boolean;
   nextPrimaryName: string;
   nextSecondaryName: string;
   pullRequests: OrganisationChangePullRequestView[];
@@ -31,6 +33,20 @@ export function departedOrganisationIds(
     primaryId: current.primaryId && !staying.has(current.primaryId) ? current.primaryId : null,
     secondaryId: current.secondaryId && !staying.has(current.secondaryId) ? current.secondaryId : null,
   };
+}
+
+/** Distinct organisation names that have at least one pull request. */
+export function distinctOrganisationCount(names: readonly string[]): number {
+  return new Set(names.map((name) => name.trim()).filter((name) => name.length > 0 && name !== "Primary organisation")).size;
+}
+
+/** Replaced organisations that had a pull request, so they belong under Other organisation. */
+export function movedOrganisationCount(changes: readonly OrganisationChangeView[]): number {
+  return distinctOrganisationCount(changes.flatMap((change) => change.pullRequests.map((row) => row.organisationName)));
+}
+
+export function roleChangeCount(changes: OrganisationChangeView[], role: "PRIMARY" | "SECONDARY"): number {
+  return changes.filter((change) => (role === "PRIMARY" ? change.primaryChanged : change.secondaryChanged)).length;
 }
 
 export function organisationChangeCounts(changes: OrganisationChangeView[]): { times: number; organisations: number } {

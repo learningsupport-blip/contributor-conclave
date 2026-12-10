@@ -7,7 +7,13 @@ import { adminInvalid } from "@/lib/admin/access";
 import { db } from "@/lib/db";
 import { gsocOrganisationWhere } from "@/lib/student/program-organisations";
 import { requireSuperAdminActor } from "@/lib/superadmin/access";
+import type { OrganisationChangeView } from "@/lib/student/organisation-change";
 import { enrollmentClosedMessage } from "@/lib/superadmin/program-schedule";
+import {
+  archiveReplacedStudentOrganisations,
+  organisationChangeSelect,
+  presentOrganisationChanges,
+} from "@/lib/superadmin/student-organisation-changes";
 
 export type EnrollmentPerson = {
   userId: string;
@@ -30,6 +36,7 @@ export type EnrolledStudent = EnrollmentPerson & {
   primaryName: string | null;
   secondaryId: string | null;
   secondaryName: string | null;
+  organisationChanges: OrganisationChangeView[];
 };
 
 export type ProgramEnrollmentBoard = {
@@ -86,8 +93,10 @@ export async function getProgramEnrollment(
       select: {
         organisationsUnlocked: true,
         organisationChangeRequested: true,
+        id: true,
         organisations: { select: { role: true, organisation: { select: { id: true, name: true } } } },
         student: { select: { user: { select: { id: true, firstName: true, lastName: true, email: true } } } },
+        organisationChanges: { orderBy: { changedAt: "desc" }, select: organisationChangeSelect },
       },
     }),
     productIds.length === 0
@@ -168,6 +177,7 @@ export async function getProgramEnrollment(
             primaryName: primary?.organisation.name ?? null,
             secondaryId: secondary?.organisation.id ?? null,
             secondaryName: secondary?.organisation.name ?? null,
+            organisationChanges: presentOrganisationChanges(enrollment.organisationChanges),
           };
         }),
         available: availableStudents.map((student) => ({
@@ -417,6 +427,12 @@ export async function setEnrolledStudentOrganisations(
     return adminInvalid("Choose two different approved organisations linked to this program.");
   }
   await db.$transaction(async (tx) => {
+    await archiveReplacedStudentOrganisations(tx, {
+      enrollmentId: enrollment.id,
+      changedById: actorId,
+      nextPrimaryOrganisationId: primaryOrganisationId,
+      nextSecondaryOrganisationId: secondaryOrganisationId,
+    });
     await tx.studentProgramOrganisation.deleteMany({ where: { enrollmentId: enrollment.id } });
     await tx.studentProgramOrganisation.createMany({
       data: [

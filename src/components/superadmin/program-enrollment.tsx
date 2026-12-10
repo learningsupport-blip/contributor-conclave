@@ -16,6 +16,7 @@ import {
 } from "@/app/actions/program-membership";
 import type { OrganisationFormState } from "@/app/actions/superadmin";
 import { SubmitButton } from "@/components/auth/submit-button";
+import { OrganisationChangeHistory } from "@/components/organisations/organisation-change-history";
 import { MentorOrganisationFields } from "@/components/mentor/organisation-fields";
 import { buttonCorners, controlClass, focusRing } from "@/components/ui/styles";
 import { enrollmentListScrolls, matchingRoster } from "@/lib/superadmin/enrollment-roster";
@@ -441,12 +442,16 @@ function EnrolledStudentRow({
                 {organisationState.formError}
               </p>
             ) : null}
+            <p className="text-sm text-ink/70 dark:text-paper/70">
+              Pull requests from an organisation you replace stay under Other organisation.
+            </p>
             <SubmitButton pending={organisationPending} pendingLabel="Saving…">
               Save
             </SubmitButton>
           </form>
         )
       ) : null}
+      <OrganisationChangeHistory changes={student.organisationChanges} labelId={`enrollment-org-changes-${student.userId}`} />
     </li>
   );
 }

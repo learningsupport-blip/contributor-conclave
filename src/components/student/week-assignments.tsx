@@ -35,7 +35,9 @@ export function WeekAssignments({
         <h2 id="week-assignments-heading" className="text-lg font-medium">
           Assignments
         </h2>
-        <p className="mt-1 text-sm text-ink/70 dark:text-paper/70">Raise at least {target} pull requests for this week.</p>
+        <p className="mt-1 text-sm text-ink/70 dark:text-paper/70">
+          Raise at least {target} pull requests for this week. A pull request can belong to your primary organisation or your secondary organisation.
+        </p>
         <p className="mt-1 text-sm font-medium">
           {submitted} of {target} submitted
         </p>
@@ -47,6 +49,7 @@ export function WeekAssignments({
               <a href={assignment.url} target="_blank" rel="noreferrer" className={`font-medium underline-offset-4 hover:underline ${focusRing}`}>
                 {assignment.repository}
               </a>
+              {assignment.organisationName ? <p className="mt-1 text-ink/70 dark:text-paper/70">{assignment.organisationName}</p> : null}
             </li>
           ))}
         </ul>

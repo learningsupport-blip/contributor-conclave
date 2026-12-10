@@ -3,8 +3,10 @@
 import Image from "next/image";
 import { useState, type ReactNode } from "react";
 
+import { OrganisationChangeHistory } from "@/components/organisations/organisation-change-history";
 import { StudentPullRequestTable } from "@/components/superadmin/student-pull-request-table";
 import { buttonCorners, focusRing } from "@/components/ui/styles";
+import { organisationChangeCounts } from "@/lib/student/organisation-change";
 import type {
   StudentPullRequestDetail,
   StudentPullRequestOrganisation,
@@ -31,13 +33,17 @@ export function StudentPullRequestDetailBoard({
 }) {
   const primary = organisationFor(detail.organisations, "PRIMARY");
   const secondary = organisationFor(detail.organisations, "SECONDARY");
-  const [selectedRole, setSelectedRole] = useState<"PRIMARY" | "SECONDARY">(
+  const [selectedRole, setSelectedRole] = useState<"PRIMARY" | "SECONDARY" | "OTHER">(
     primary ? "PRIMARY" : "SECONDARY",
   );
-  const selected = selectedRole === "PRIMARY" ? primary : secondary;
-  const filtered = selected
-    ? detail.submissions.filter((row) => row.organisationName === selected.name)
-    : [];
+  const selected = selectedRole === "PRIMARY" ? primary : selectedRole === "SECONDARY" ? secondary : null;
+  const filtered =
+    selectedRole === "OTHER"
+      ? detail.otherSubmissions
+      : selected
+        ? detail.submissions.filter((row) => row.organisationName === selected.name)
+        : [];
+  const changeCounts = organisationChangeCounts(detail.organisationChanges);
 
   return (
     <div className="flex flex-col gap-6">
@@ -60,11 +66,40 @@ export function StudentPullRequestDetailBoard({
               onSelect={() => setSelectedRole("SECONDARY")}
             />
           </div>
-          {selected ? (
-            <div className="mt-6" aria-live="polite">
-              <StudentPullRequestTable key={selected.id} submissions={filtered} mode="organisation" />
-            </div>
-          ) : null}
+          <div className="mt-4">
+            <p className="text-sm font-medium text-ink/80 dark:text-paper/80">Other organisation</p>
+            <button
+              type="button"
+              aria-pressed={selectedRole === "OTHER"}
+              onClick={() => setSelectedRole("OTHER")}
+              className={[
+                buttonCorners,
+                focusRing,
+                "mt-2 min-h-11 w-full border px-4 py-2 text-left text-sm transition",
+                selectedRole === "OTHER"
+                  ? "border-ink bg-ink text-paper dark:border-paper dark:bg-paper dark:text-ink"
+                  : "border-ink/25 bg-transparent hover:border-ink/50 dark:border-paper/30 dark:hover:border-paper/50",
+              ].join(" ")}
+            >
+              Other organisation
+              <span className="mt-1 block text-xs">
+                Changed {changeCounts.times} {changeCounts.times === 1 ? "time" : "times"} · {detail.otherSubmissions.length}{" "}
+                pull {detail.otherSubmissions.length === 1 ? "request" : "requests"}
+              </span>
+            </button>
+          </div>
+          <div className="mt-6" aria-live="polite">
+            {selectedRole === "OTHER" ? (
+              <div className="mb-6">
+                <OrganisationChangeHistory changes={detail.organisationChanges} labelId={`detail-org-changes-${detail.studentUserId}`} />
+              </div>
+            ) : null}
+            <StudentPullRequestTable
+              key={selectedRole === "OTHER" ? "other" : selected?.id ?? selectedRole}
+              submissions={filtered}
+              mode="organisation"
+            />
+          </div>
         </section>
 
         <section className={panel}>

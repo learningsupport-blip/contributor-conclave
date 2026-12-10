@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { OrganisationChangeHistory } from "@/components/organisations/organisation-change-history";
 import { OrganisationChangeRequest } from "@/components/student/organisation-change-request";
 import { buttonCorners, focusRing } from "@/components/ui/styles";
 import type { EnrolledProgramDetail } from "@/lib/student/programs";
@@ -78,6 +79,14 @@ function StudentOrganisations({ program }: { program: EnrolledProgramDetail }) {
             Locked
           </button>
           {primary && secondary ? <OrganisationChangeRequest programId={program.id} requested={program.organisationChangeRequested} /> : null}
+        </div>
+      ) : null}
+      {program.organisationChanges.length > 0 ? (
+        <div className="border-2 border-ink p-4 dark:border-paper">
+          <p className="text-sm font-medium">Other organisation</p>
+          <div className="mt-3">
+            <OrganisationChangeHistory changes={program.organisationChanges} labelId={`student-org-changes-${program.id}`} />
+          </div>
         </div>
       ) : null}
     </section>

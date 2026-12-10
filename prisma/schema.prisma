@@ -174,6 +174,7 @@ model User {
   programSessions ProgramSession[] @relation("ProgramSessionCreatedBy")
   programPods     ProgramPod[]     @relation("ProgramPodCreatedBy")
   sprintGrants    SprintProgressGrant[] @relation("SprintGrantGrantedBy")
+  studentOrganisationChanges StudentOrganisationChange[] @relation("StudentOrganisationChangedBy")
   applicationRoleId String?          @map("application_role_id") @db.Uuid
   applicationRole   ApplicationRole? @relation(fields: [applicationRoleId], references: [id], onDelete: SetNull)
   applicationRolesCreated ApplicationRole[] @relation("ApplicationRoleCreatedBy")
@@ -336,6 +337,7 @@ model PRSubmission {
   reviews       PRReview[]
   notifications Notification[]
   sprintAssignment SprintAssignment?
+  organisationChangePullRequests StudentOrganisationChangePullRequest[]
 
   @@unique([id, studentId])
   @@index([studentId, status])
@@ -520,6 +522,12 @@ model Organisation {
   mentorPrograms MentorProgramOrganisation[]
   pods ProgramPod[]
   prepSubmissions PrepSubmission[]
+  removedPrimaryChanges StudentOrganisationChange[] @relation("RemovedPrimaryOrganisation")
+  removedSecondaryChanges StudentOrganisationChange[] @relation("RemovedSecondaryOrganisation")
+  nextPrimaryChanges StudentOrganisationChange[] @relation("NextPrimaryOrganisation")
+  nextSecondaryChanges StudentOrganisationChange[] @relation("NextSecondaryOrganisation")
+  organisationChangePullRequests StudentOrganisationChangePullRequest[]
+  sprintAssignments SprintAssignment[]
 
   @@index([createdById])
   @@index([approved])
@@ -809,6 +817,7 @@ model ProgramEnrollment {
   pods          ProgramPodStudent[]
   sessions      ProgramSessionStudent[]
   assignments   SprintAssignment[]
+  organisationChanges StudentOrganisationChange[]
 
   @@unique([studentId, programId])
   @@index([programId])
@@ -863,6 +872,58 @@ model StudentProgramOrganisation {
   @@map("student_program_organisations")
 }
 
+/// One replacement of a student's primary or secondary organisation.
+model StudentOrganisationChange {
+  id                             String   @id @default(uuid()) @db.Uuid
+  enrollmentId                   String   @map("enrollment_id") @db.Uuid
+  changedById                    String   @map("changed_by_id") @db.Uuid
+  changedAt                      DateTime @default(now()) @map("changed_at")
+  removedPrimaryOrganisationId   String?  @map("removed_primary_organisation_id") @db.Uuid
+  removedSecondaryOrganisationId String?  @map("removed_secondary_organisation_id") @db.Uuid
+  nextPrimaryOrganisationId      String   @map("next_primary_organisation_id") @db.Uuid
+  nextSecondaryOrganisationId    String   @map("next_secondary_organisation_id") @db.Uuid
+
+  enrollment       ProgramEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  changedBy        User              @relation("StudentOrganisationChangedBy", fields: [changedById], references: [id], onDelete: Restrict)
+  removedPrimary   Organisation?     @relation("RemovedPrimaryOrganisation", fields: [removedPrimaryOrganisationId], references: [id], onDelete: Restrict)
+  removedSecondary Organisation?     @relation("RemovedSecondaryOrganisation", fields: [removedSecondaryOrganisationId], references: [id], onDelete: Restrict)
+  nextPrimary      Organisation      @relation("NextPrimaryOrganisation", fields: [nextPrimaryOrganisationId], references: [id], onDelete: Restrict)
+  nextSecondary    Organisation      @relation("NextSecondaryOrganisation", fields: [nextSecondaryOrganisationId], references: [id], onDelete: Restrict)
+  pullRequests     StudentOrganisationChangePullRequest[]
+
+  @@index([enrollmentId, changedAt])
+  @@index([changedById])
+  @@index([removedPrimaryOrganisationId])
+  @@index([removedSecondaryOrganisationId])
+  @@index([nextPrimaryOrganisationId])
+  @@index([nextSecondaryOrganisationId])
+  @@map("student_organisation_changes")
+}
+
+/// Pull requests that belonged to an organisation the student no longer holds.
+model StudentOrganisationChangePullRequest {
+  id               String   @id @default(uuid()) @db.Uuid
+  changeId         String   @map("change_id") @db.Uuid
+  organisationId   String   @map("organisation_id") @db.Uuid
+  githubPrUrl      String   @map("github_pr_url")
+  repository       String
+  status           String
+  prepSubmissionId String?  @map("prep_submission_id") @db.Uuid
+  prSubmissionId   String?  @map("pr_submission_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  change         StudentOrganisationChange @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  organisation   Organisation              @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  prepSubmission PrepSubmission?           @relation(fields: [prepSubmissionId], references: [id], onDelete: SetNull)
+  prSubmission   PRSubmission?             @relation(fields: [prSubmissionId], references: [id], onDelete: SetNull)
+
+  @@index([changeId])
+  @@index([organisationId])
+  @@index([prepSubmissionId])
+  @@index([prSubmissionId])
+  @@map("student_organisation_change_pull_requests")
+}
+
 /// A pull request raised in the month before a program, submitted to qualify Pre Month Prep.
 model PrepSubmission {
   id             String   @id @default(uuid()) @db.Uuid
@@ -889,6 +950,7 @@ model PrepSubmission {
   student      StudentProfile? @relation(fields: [studentId], references: [id], onDelete: Cascade)
   mentor       MentorProfile?  @relation(fields: [mentorId], references: [id], onDelete: Cascade)
   scoredBy     User?           @relation("PrepSubmissionScoredBy", fields: [scoredById], references: [id], onDelete: SetNull)
+  organisationChangePullRequests StudentOrganisationChangePullRequest[]
 
   @@index([programId, studentId])
   @@index([programId, mentorId])
@@ -1059,15 +1121,18 @@ model SprintAssignment {
   enrollmentId String   @map("enrollment_id") @db.Uuid
   monthId      String   @map("month_id") @db.Uuid
   weekNumber   Int      @map("week_number")
-  submissionId String   @unique @map("submission_id") @db.Uuid
-  raisedOn     DateTime @map("raised_on") @db.Date
-  createdAt    DateTime @default(now()) @map("created_at")
+  submissionId   String   @unique @map("submission_id") @db.Uuid
+  organisationId String?  @map("organisation_id") @db.Uuid
+  raisedOn       DateTime @map("raised_on") @db.Date
+  createdAt      DateTime @default(now()) @map("created_at")
 
-  enrollment ProgramEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
-  month      ProgramMonth      @relation(fields: [monthId], references: [id], onDelete: Cascade)
-  submission PRSubmission      @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  enrollment   ProgramEnrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  month        ProgramMonth      @relation(fields: [monthId], references: [id], onDelete: Cascade)
+  submission   PRSubmission      @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  organisation Organisation?     @relation(fields: [organisationId], references: [id], onDelete: Restrict)
 
   @@index([enrollmentId, monthId, weekNumber])
+  @@index([organisationId])
   @@map("sprint_assignments")
 }
 

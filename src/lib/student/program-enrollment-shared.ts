@@ -3,7 +3,7 @@ export const enrollmentGuidelines = [
   "Each week has a pull-request pace. A week you miss still counts when you submit before that sprint ends.",
   "The monthly total on your primary organisation is what qualifies you for the next sprint.",
   "After you enroll, you choose one primary organisation and one secondary organisation. Both must be approved for GSOC.",
-  "Submit the weekly pull requests for each month to the primary organisation only.",
+  "Submit the weekly pull requests for each month to your primary organisation or your secondary organisation.",
   "If you do not follow these guidelines, you will not graduate in the sprint and the system will remove you from the program.",
 ];
 

@@ -5,7 +5,9 @@ import { syncProgramContributionStatus } from "@/lib/github/contribution-status"
 import { rankLeaderboard, scoreContributions, type LeaderboardRow } from "@/lib/student/leaderboard";
 import { qualifySprint, sprintIsLocked } from "@/lib/student/sprint-qualification";
 import { describeSprints, formatIsoDate, formatRange, PREP_PULL_REQUESTS, prepWindow, type SprintSchedule, type SprintWeek } from "@/lib/superadmin/program-schedule";
+import type { OrganisationChangeView } from "@/lib/student/organisation-change";
 import { sessionStatus, type SessionStatus } from "@/lib/student/session-status";
+import { listStudentOrganisationChanges } from "@/lib/superadmin/student-organisation-changes";
 import { formatSessionCardLabel, SESSION_TIME_ZONE } from "@/lib/superadmin/session-time";
 
 const sessionDayFormat = new Intl.DateTimeFormat("en-CA", {
@@ -42,6 +44,7 @@ export type WeekAssignment = {
   id: string;
   url: string;
   repository: string;
+  organisationName: string | null;
 };
 
 export type EnrolledWeek = {
@@ -116,6 +119,7 @@ export type EnrolledProgramDetail = EnrolledProgram & {
   organisationsUnlocked: boolean;
   organisationChangeRequested: boolean;
   organisations: OrganisationStanding[];
+  organisationChanges: OrganisationChangeView[];
   prep: EnrolledPrep;
   leaderboard: ProgramLeaderboard;
   months: EnrolledMonth[];
@@ -437,6 +441,7 @@ export async function getEnrolledProgram(userId: string, programId: string): Pro
         monthId: true,
         weekNumber: true,
         submissionId: true,
+        organisation: { select: { name: true } },
         submission: { select: { githubPrUrl: true, repository: true } },
       },
     }),
@@ -495,6 +500,7 @@ export async function getEnrolledProgram(userId: string, programId: string): Pro
     organisationsUnlocked: enrollment.organisationsUnlocked,
     organisationChangeRequested: enrollment.organisationChangeRequested,
     organisations: standings,
+    organisationChanges: await listStudentOrganisationChanges(enrollment.id),
     prep: {
       startsOn: prepWindowForProgram.startsOn,
       endsOn: prepWindowForProgram.endsOn,
@@ -555,6 +561,7 @@ export async function getEnrolledProgram(userId: string, programId: string): Pro
               id: assignment.id,
               url: assignment.submission.githubPrUrl,
               repository: assignment.submission.repository,
+              organisationName: assignment.organisation?.name ?? null,
             })),
           };
         }),

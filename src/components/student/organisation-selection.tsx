@@ -146,7 +146,7 @@ function ChoiceCard({ choice }: { choice: OrganisationChoice }) {
     <article className="border border-ink/20 p-4 sm:p-6 dark:border-paper/20">
       <h3 className="text-xl font-semibold">{choice.programName}</h3>
       <p className="mt-2 text-sm text-ink/70 dark:text-paper/70">
-        Choose one primary organisation and one secondary organisation. Both must be approved for GSOC. Submit the weekly pull requests for each month to the primary organisation only.
+        Choose one primary organisation and one secondary organisation. Both must be approved for GSOC. Submit the weekly pull requests for each month to either organisation.
       </p>
       {choice.organisations.length < 2 ? (
         <p className="mt-4 text-sm text-ink/70 dark:text-paper/70">This program needs two GSOC-approved organisations before you can choose.</p>

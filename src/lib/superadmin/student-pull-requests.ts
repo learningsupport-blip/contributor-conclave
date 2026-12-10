@@ -9,6 +9,8 @@ import type { GitHubResult, ValidatedPullRequest } from "@/lib/github/types";
 import { logError } from "@/lib/log";
 import { averageScore, formatScore, parseRaisedPullRequestScores, type RaisedPullRequestScores, type RaisedPullRequestStatus } from "@/lib/mentor/raised-pull-request-score";
 import { requireSuperAdminActor } from "@/lib/superadmin/access";
+import { listStudentOrganisationChanges } from "@/lib/superadmin/student-organisation-changes";
+import type { OrganisationChangeView } from "@/lib/student/organisation-change";
 
 type PullRequestCheck = {
   validatePullRequestUrl: (value: string) => Promise<GitHubResult<ValidatedPullRequest>>;
@@ -58,6 +60,8 @@ export type StudentPullRequestDetail = {
   githubUsername: string | null;
   organisations: StudentPullRequestOrganisation[];
   submissions: StudentProgramPullRequest[];
+  otherSubmissions: StudentProgramPullRequest[];
+  organisationChanges: OrganisationChangeView[];
 };
 
 export function contributionStatsLabel(input: { raised: number; merged: number; closed: number }): string {
@@ -204,6 +208,7 @@ async function programStudentPullRequests(
       orderBy: { createdAt: "desc" },
       select: {
         createdAt: true,
+        organisation: { select: { name: true } },
         enrollment: {
           select: {
             student: {
@@ -250,7 +255,7 @@ async function programStudentPullRequests(
         mergedAt: row.submission.mergedAt,
         submissionStatus: row.submission.status,
         studentName: personName(row.submission.student.user),
-        organisationName: row.enrollment.organisations[0]?.organisation.name ?? "Primary organisation",
+        organisationName: row.organisation?.name ?? row.enrollment.organisations[0]?.organisation.name ?? "Primary organisation",
         clarityScore: row.submission.clarityScore,
         scopeScore: row.submission.scopeScore,
         evidenceScore: row.submission.evidenceScore,
@@ -392,6 +397,7 @@ export async function getStudentPullRequestDetail(
     db.programEnrollment.findFirst({
       where: { programId, student: { userId: studentUserId } },
       select: {
+        id: true,
         organisations: {
           where: { role: { in: ["PRIMARY", "SECONDARY"] } },
           select: { role: true, organisation: { select: { id: true, name: true } } },
@@ -418,6 +424,13 @@ export async function getStudentPullRequestDetail(
     return adminInvalid("Student not found.");
   }
 
+  const organisationChanges = enrollment ? await listStudentOrganisationChanges(enrollment.id) : [];
+  const otherNameByUrl = new Map(organisationChanges.flatMap((change) => change.pullRequests.map((row) => [row.url, row.organisationName])));
+  const otherSubmissions = submissions
+    .filter((row) => otherNameByUrl.has(row.url))
+    .map((row) => ({ ...row, organisationName: otherNameByUrl.get(row.url) ?? "Other organisation" }));
+  const currentSubmissions = submissions.filter((row) => !otherNameByUrl.has(row.url));
+
   const organisations = (enrollment?.organisations ?? [])
     .map((choice) => ({
       id: choice.organisation.id,
@@ -435,7 +448,9 @@ export async function getStudentPullRequestDetail(
       studentName: personName(studentUser),
       githubUsername: studentUser.githubAccount?.username ?? null,
       organisations,
-      submissions,
+      submissions: currentSubmissions,
+      otherSubmissions,
+      organisationChanges,
     },
   };
 }

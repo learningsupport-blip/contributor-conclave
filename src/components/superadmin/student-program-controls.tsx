@@ -11,6 +11,7 @@ import {
 } from "@/app/actions/student-programs";
 import type { OrganisationFormState } from "@/app/actions/superadmin";
 import { SubmitButton } from "@/components/auth/submit-button";
+import { OrganisationChangeHistory } from "@/components/organisations/organisation-change-history";
 import { focusRing } from "@/components/ui/styles";
 import type { StudentProgramControl } from "@/lib/superadmin/student-programs";
 
@@ -88,6 +89,9 @@ function ProgramControls({ studentUserId, program }: { studentUserId: string; pr
           <SelectField name="primaryOrganisationId" label="Primary organisation" defaultValue={program.primaryId ?? ""} options={program.organisations} />
           <SelectField name="secondaryOrganisationId" label="Secondary organisation" defaultValue={program.secondaryId ?? ""} options={program.organisations} />
           <FormError message={organisationState?.formError} />
+          <p className="text-sm text-ink/70 dark:text-paper/70">
+            Pull requests from an organisation you replace stay under Other organisation.
+          </p>
           <div>
             <SubmitButton pending={organisationPending} pendingLabel="Saving…">
               Save organisations
@@ -106,6 +110,7 @@ function ProgramControls({ studentUserId, program }: { studentUserId: string; pr
           </p>
         </div>
       )}
+      <OrganisationChangeHistory changes={program.organisationChanges} labelId={`control-org-changes-${program.enrollmentId}`} />
       <div className="flex flex-wrap gap-6">
         <form action={studentWindowAction}>
           <input type="hidden" name="studentUserId" value={studentUserId} />

@@ -21,6 +21,7 @@ export type WeekAssignmentCheck = {
   valid: true;
   url: string;
   raisedOn: string;
+  organisationId: string;
   message: string;
 };
 
@@ -47,36 +48,38 @@ function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 }
 
-async function primaryRepositoryError(userId: string, programId: string, repository: string): Promise<string | null> {
+const organisationFields = {
+  name: true,
+  websiteUrl: true,
+  repositoryUrl: true,
+  umbrella: true,
+  githubLinks: { select: { repositoryUrl: true } },
+  projects: { select: { websiteUrl: true, repositoryUrl: true } },
+} as const;
+
+async function sprintOrganisationId(userId: string, programId: string, repository: string): Promise<{ organisationId: string } | { error: string }> {
   const enrollment = await db.programEnrollment.findFirst({
     where: { programId, student: { userId } },
     select: {
       organisations: {
-        where: { role: "PRIMARY", organisation: gsocOrganisationWhere },
-        select: {
-          organisation: {
-            select: {
-              name: true,
-              websiteUrl: true,
-              repositoryUrl: true,
-              umbrella: true,
-              githubLinks: { select: { repositoryUrl: true } },
-              projects: { select: { websiteUrl: true, repositoryUrl: true } },
-            },
-          },
-        },
+        where: { role: { in: ["PRIMARY", "SECONDARY"] }, organisation: gsocOrganisationWhere },
+        select: { role: true, organisationId: true, organisation: { select: organisationFields } },
       },
     },
   });
-  const organisation = enrollment?.organisations[0]?.organisation;
-  if (!organisation) {
-    return "Choose a primary organisation before submitting a pull request.";
+  const choices = enrollment?.organisations ?? [];
+  const primary = choices.find((choice) => choice.role === "PRIMARY");
+  const secondary = choices.find((choice) => choice.role === "SECONDARY");
+  if (!primary || !secondary) {
+    return { error: "Choose a primary organisation and a secondary organisation before submitting a pull request." };
   }
-  const allowed = organisationAcceptsRepository(repository, organisation);
-  if (!allowed) {
-    return "Submit a pull request to your primary organisation.";
+  if (organisationAcceptsRepository(repository, primary.organisation)) {
+    return { organisationId: primary.organisationId };
   }
-  return null;
+  if (organisationAcceptsRepository(repository, secondary.organisation)) {
+    return { organisationId: secondary.organisationId };
+  }
+  return { error: "Submit a pull request to your primary organisation or your secondary organisation." };
 }
 
 async function inspectWeekPullRequest(
@@ -116,9 +119,9 @@ async function inspectWeekPullRequest(
     return fieldError("This pull request has already been submitted.");
   }
 
-  const organisationError = await primaryRepositoryError(userId, input.programId, canonical.repository);
-  if (organisationError) {
-    return fieldError(organisationError);
+  const organisation = await sprintOrganisationId(userId, input.programId, canonical.repository);
+  if ("error" in organisation) {
+    return fieldError(organisation.error);
   }
 
   const validated = await pullRequests.validatePullRequestUrl(input.pullRequestUrl);
@@ -149,6 +152,7 @@ async function inspectWeekPullRequest(
     valid: true,
     url: canonical.url,
     raisedOn,
+    organisationId: organisation.organisationId,
     message: "This pull request can be submitted to this week.",
   };
 }
@@ -198,6 +202,7 @@ export async function submitWeekAssignment(
           monthId: input.monthId,
           weekNumber: input.weekNumber,
           submissionId: created.id,
+          organisationId: checked.organisationId,
           raisedOn: new Date(`${checked.raisedOn}T00:00:00.000Z`),
         },
       });

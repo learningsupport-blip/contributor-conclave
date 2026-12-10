@@ -3,7 +3,13 @@ import { z } from "zod";
 import { adminInvalid, type AdminError, type AdminSuccess } from "@/lib/admin/access";
 import { db } from "@/lib/db";
 import { gsocOrganisationWhere } from "@/lib/student/program-organisations";
+import type { OrganisationChangeView } from "@/lib/student/organisation-change";
 import { requireSuperAdminActor } from "@/lib/superadmin/access";
+import {
+  archiveReplacedStudentOrganisations,
+  organisationChangeSelect,
+  presentOrganisationChanges,
+} from "@/lib/superadmin/student-organisation-changes";
 
 export type StudentProgramControl = {
   enrollmentId: string;
@@ -16,6 +22,7 @@ export type StudentProgramControl = {
   organisationsUnlocked: boolean;
   organisationChangeRequested: boolean;
   organisations: { id: string; name: string }[];
+  organisationChanges: OrganisationChangeView[];
   months: { id: string; monthNumber: number; sprintName: string }[];
   submissions: { id: string; githubPrUrl: string; repository: string; merged: boolean }[];
 };
@@ -65,6 +72,7 @@ export async function getStudentProgramControl(
           },
         },
         organisations: { select: { role: true, organisationId: true } },
+        organisationChanges: { orderBy: { changedAt: "desc" }, select: organisationChangeSelect },
       },
     }),
     db.pRSubmission.findMany({
@@ -97,6 +105,7 @@ export async function getStudentProgramControl(
         organisations: enrollment.program.organisations
           .map((link) => link.organisation)
           .sort((left, right) => left.name.localeCompare(right.name)),
+        organisationChanges: presentOrganisationChanges(enrollment.organisationChanges),
         months: enrollment.program.months,
         submissions: [
           ...submissions.map((submission) => ({
@@ -155,6 +164,12 @@ export async function setStudentOrganisations(
     return adminInvalid("Choose two different GSOC-approved organisations linked to this program.");
   }
   await db.$transaction(async (tx) => {
+    await archiveReplacedStudentOrganisations(tx, {
+      enrollmentId: enrollment.id,
+      changedById: actorId,
+      nextPrimaryOrganisationId: primaryOrganisationId,
+      nextSecondaryOrganisationId: secondaryOrganisationId,
+    });
     await tx.studentProgramOrganisation.deleteMany({ where: { enrollmentId: enrollment.id } });
     await tx.studentProgramOrganisation.createMany({
       data: [

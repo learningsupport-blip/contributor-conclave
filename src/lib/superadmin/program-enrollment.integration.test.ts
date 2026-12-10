@@ -168,6 +168,7 @@ describe("program enrollment management", () => {
     expect(updated?.primaryId).toBe(secondary.id);
     expect(updated?.secondaryId).toBe(primary.id);
     expect(updated?.organisationsUnlocked).toBe(true);
+    expect(updated?.organisationChanges).toEqual([]);
 
     expect((await setStudentOrganisationsUnlocked(superadminId, programId, studentId, false)).ok).toBe(true);
     expect((await setEnrolledStudentOrganisations(superadminId, programId, studentId, primary.id, secondary.id)).ok).toBe(false);

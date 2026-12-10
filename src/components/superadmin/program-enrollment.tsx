@@ -20,6 +20,7 @@ import { OrganisationChangeHistory } from "@/components/organisations/organisati
 import { MentorOrganisationFields } from "@/components/mentor/organisation-fields";
 import { buttonCorners, controlClass, focusRing } from "@/components/ui/styles";
 import { enrollmentListScrolls, matchingRoster } from "@/lib/superadmin/enrollment-roster";
+import type { OrganisationChangeView } from "@/lib/student/organisation-change";
 
 type EnrollmentPerson = {
   userId: string;
@@ -42,6 +43,7 @@ type EnrolledStudent = EnrollmentPerson & {
   primaryName: string | null;
   secondaryId: string | null;
   secondaryName: string | null;
+  organisationChanges: OrganisationChangeView[];
 };
 
 const quietButton = `inline-flex h-10 items-center justify-center border border-ink/20 px-4 text-sm font-medium disabled:opacity-60 dark:border-paper/20 ${buttonCorners} ${focusRing}`;

@@ -15,7 +15,10 @@ import {
   type ProgramInput,
 } from "@/lib/superadmin/program-validation";
 
-type ProgramWrite = Omit<ProgramInput, "organisationIds"> & { organisationIds?: string[] };
+type ProgramWrite = Omit<ProgramInput, "organisationIds" | "linkedOrganisationLimit"> & {
+  organisationIds?: string[];
+  linkedOrganisationLimit?: number;
+};
 import { describeSprints, formatDay, formatIsoDate, formatRange, programDurationLabel, schedulesForRange, type SprintWeek } from "@/lib/superadmin/program-schedule";
 import { formatSessionInput } from "@/lib/superadmin/session-time";
 import { DEFAULT_MONTHLY_PULL_REQUESTS, DEFAULT_WEEKLY_PULL_REQUESTS } from "@/lib/student/sprint-qualification";

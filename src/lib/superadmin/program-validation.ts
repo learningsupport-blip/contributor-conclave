@@ -5,6 +5,20 @@ import { PROGRAM_MONTH_LIMIT, parseIsoDate, schedulesForRange } from "@/lib/supe
 export { PROGRAM_MONTH_LIMIT };
 export const PROGRAM_WEEK_LIMIT = 5;
 export const PROGRAM_ITEM_LIMIT = 12;
+export const DEFAULT_LINKED_ORGANISATION_LIMIT = 40;
+export const LINKED_ORGANISATION_LIMIT_MAX = 200;
+
+export function parseLinkedOrganisationLimit(value: unknown): number | null {
+  const count = typeof value === "number" ? value : typeof value === "string" && value.trim() !== "" ? Number(value) : Number.NaN;
+  if (!Number.isInteger(count) || count < 1 || count > LINKED_ORGANISATION_LIMIT_MAX) {
+    return null;
+  }
+  return count;
+}
+
+export function linkedOrganisationLimitMessage(limit: number): string {
+  return `Choose ${limit} ${limit === 1 ? "organisation" : "organisations"} or fewer.`;
+}
 
 const nameSchema = z
   .string()
@@ -27,8 +41,17 @@ export const programSchema = z
     endsOn: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, { error: "Choose an end date." }),
     organisationIds: z
       .array(z.uuid({ error: "Choose an organisation approved in Resource Management." }))
-      .max(40, { error: "Choose 40 organisations or fewer." })
+      .max(LINKED_ORGANISATION_LIMIT_MAX, { error: linkedOrganisationLimitMessage(LINKED_ORGANISATION_LIMIT_MAX) })
       .optional(),
+    linkedOrganisationLimit: z.preprocess(
+      (value) => (value === "" || value === undefined || value === null ? undefined : value),
+      z.coerce
+        .number({ error: `Enter a whole number from 1 to ${LINKED_ORGANISATION_LIMIT_MAX}.` })
+        .int({ error: `Enter a whole number from 1 to ${LINKED_ORGANISATION_LIMIT_MAX}.` })
+        .min(1, { error: `Enter a whole number from 1 to ${LINKED_ORGANISATION_LIMIT_MAX}.` })
+        .max(LINKED_ORGANISATION_LIMIT_MAX, { error: `Enter a whole number from 1 to ${LINKED_ORGANISATION_LIMIT_MAX}.` })
+        .optional(),
+    ),
   })
   .superRefine((value, context) => {
     const start = parseIsoDate(value.startsOn);
@@ -52,6 +75,7 @@ export const programSchema = z
     startsOn: parseIsoDate(value.startsOn) ?? new Date(0),
     endsOn: parseIsoDate(value.endsOn) ?? new Date(0),
     organisationIds: [...new Set(value.organisationIds ?? [])],
+    linkedOrganisationLimit: value.linkedOrganisationLimit,
   }));
 
 export type ProgramInput = z.infer<typeof programSchema>;

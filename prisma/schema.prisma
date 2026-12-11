@@ -755,6 +755,7 @@ model Program {
   mentorChoosesOrganisations Boolean @default(false) @map("mentor_chooses_organisations")
   mentorOrganisationCount    Int     @default(0) @map("mentor_organisation_count")
   studentOrganisationCount   Int     @default(2) @map("student_organisation_count")
+  linkedOrganisationLimit    Int     @default(40) @map("linked_organisation_limit")
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
 

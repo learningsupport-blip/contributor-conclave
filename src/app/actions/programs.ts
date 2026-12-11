@@ -15,6 +15,7 @@ import {
   removeProgramMilestone,
   removeProgramSprint,
   removeProgramWeek,
+  setLinkedOrganisationLimit,
   setMentorOrganisationCount,
   setProgramActive,
   setStudentOrganisationCount,
@@ -77,6 +78,7 @@ export async function createProgramAction(
     startsOn: text(formData, "startsOn"),
     endsOn: text(formData, "endsOn"),
     organisationIds: organisationIds(formData),
+    linkedOrganisationLimit: text(formData, "linkedOrganisationLimit") || undefined,
   });
   if (!parsed.success) {
     return { fieldErrors: toFieldErrors(parsed.error) };
@@ -124,6 +126,20 @@ export async function setMentorOrganisationCountAction(
   revalidatePath(`/superadmin/programs/${programId}/enrollment`);
   revalidatePath("/mentor");
   revalidatePath("/mentor/programs");
+  return { saved: true };
+}
+
+export async function setLinkedOrganisationLimitAction(
+  _state: OrganisationFormState | undefined,
+  formData: FormData,
+): Promise<OrganisationFormState> {
+  const actor = await requireScreen("programs");
+  const programId = text(formData, "programId");
+  const result = await setLinkedOrganisationLimit(actor.id, programId, Number(text(formData, "limit")));
+  if (!result.ok) {
+    return { formError: result.message };
+  }
+  refresh(programId);
   return { saved: true };
 }
 

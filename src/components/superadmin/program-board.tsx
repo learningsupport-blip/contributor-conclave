@@ -11,6 +11,7 @@ import { OrganisationChoices } from "@/components/superadmin/organisation-choice
 import { ProductChoices } from "@/components/superadmin/product-choices";
 import { TextField } from "@/components/ui/text-field";
 import { buttonCorners, focusRing } from "@/components/ui/styles";
+import { DEFAULT_LINKED_ORGANISATION_LIMIT } from "@/lib/superadmin/program-validation";
 import type { ProgramSummary } from "@/lib/superadmin/programs";
 
 function ProgramActiveToggle({ programId, programName, active }: { programId: string; programName: string; active: boolean }) {
@@ -59,11 +60,13 @@ export function ProgramBoard({
   const [formKey, setFormKey] = useState(0);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
+  const [organisationLimit, setOrganisationLimit] = useState(DEFAULT_LINKED_ORGANISATION_LIMIT);
 
   function openDialog() {
     setFormKey((value) => value + 1);
     setStart("");
     setEnd("");
+    setOrganisationLimit(DEFAULT_LINKED_ORGANISATION_LIMIT);
     dialogRef.current?.showModal();
     titleRef.current?.focus();
   }
@@ -153,7 +156,12 @@ export function ProgramBoard({
             <CalculatedMonths start={start} end={end} />
           </div>
           <ProductChoices products={products} errors={state?.fieldErrors?.productIds} />
-          <OrganisationChoices organisations={organisations} errors={state?.fieldErrors?.organisationIds} />
+          <OrganisationChoices
+            organisations={organisations}
+            limit={organisationLimit}
+            onLimitChange={setOrganisationLimit}
+            errors={state?.fieldErrors?.organisationIds}
+          />
           {state?.formError ? (
             <p role="alert" className="text-sm text-red-700 dark:text-red-400">
               {state.formError}

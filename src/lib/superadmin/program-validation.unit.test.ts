@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { programSchema, sprintDesignSchema, timelineItemSchema } from "@/lib/superadmin/program-validation";
+import {
+  linkedOrganisationLimitMessage,
+  parseLinkedOrganisationLimit,
+  programSchema,
+  sprintDesignSchema,
+  timelineItemSchema,
+} from "@/lib/superadmin/program-validation";
 
 const productId = "6f1e6d6a-3c2b-4a19-9d0e-1a2b3c4d5e6f";
 
@@ -23,6 +29,16 @@ describe("program validation", () => {
     expect(programSchema.safeParse({ name: "", productIds: [productId], startsOn: "2026-11-15", endsOn: "2027-03-14" }).success).toBe(false);
     expect(programSchema.safeParse({ name: "Campus Sprint", productIds: [], startsOn: "2026-11-15", endsOn: "2027-03-14" }).success).toBe(false);
     expect(programSchema.safeParse({ name: "Campus Sprint", productIds: [productId], startsOn: "2026-11-15", endsOn: "2026-11-01" }).success).toBe(false);
+  });
+
+  it("accepts a linked organisation limit from 1 to 200", () => {
+    expect(parseLinkedOrganisationLimit("40")).toBe(40);
+    expect(parseLinkedOrganisationLimit(200)).toBe(200);
+    expect(parseLinkedOrganisationLimit("0")).toBeNull();
+    expect(parseLinkedOrganisationLimit("201")).toBeNull();
+    expect(parseLinkedOrganisationLimit("40.5")).toBeNull();
+    expect(linkedOrganisationLimitMessage(40)).toBe("Choose 40 organisations or fewer.");
+    expect(linkedOrganisationLimitMessage(1)).toBe("Choose 1 organisation or fewer.");
   });
 
   it("keeps the weekly pull-request pace within the monthly total", () => {

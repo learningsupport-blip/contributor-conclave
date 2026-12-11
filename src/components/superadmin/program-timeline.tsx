@@ -340,6 +340,8 @@ function ProgramDetails({
         <ProductChoices products={products} selected={selected} errors={state?.fieldErrors?.productIds} />
         <OrganisationChoices
           formId="program-details"
+          programId={program.id}
+          limit={program.linkedOrganisationLimit}
           organisations={organisations}
           selected={linkedOrganisations}
           errors={state?.fieldErrors?.organisationIds}

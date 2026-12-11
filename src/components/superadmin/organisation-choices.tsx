@@ -1,10 +1,17 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 
+import { setLinkedOrganisationLimitAction } from "@/app/actions/programs";
+import type { OrganisationFormState } from "@/app/actions/superadmin";
 import { buttonCorners, controlClass, focusRing } from "@/components/ui/styles";
 import { searchableOrganisationOptions } from "@/lib/student/program-enrollment-shared";
+import {
+  DEFAULT_LINKED_ORGANISATION_LIMIT,
+  LINKED_ORGANISATION_LIMIT_MAX,
+  parseLinkedOrganisationLimit,
+} from "@/lib/superadmin/program-validation";
 
 const dialogClass =
   "fixed top-1/2 left-1/2 z-50 w-[min(36rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 border border-ink/15 bg-paper p-6 text-ink backdrop:bg-ink/60 dark:border-paper/15 dark:bg-ink dark:text-paper";
@@ -18,16 +25,31 @@ export function OrganisationChoices({
   selected,
   errors,
   formId,
+  programId,
+  limit = DEFAULT_LINKED_ORGANISATION_LIMIT,
+  onLimitChange,
 }: {
   organisations: { id: string; name: string }[];
   selected?: ReadonlySet<string>;
   errors?: string[];
   formId?: string;
+  programId?: string;
+  limit?: number;
+  onLimitChange?: (limit: number) => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const settingsRef = useRef<HTMLDialogElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
+  const settingsTitleId = useId();
+  const limitId = useId();
   const searchId = useId();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [editingLimit, setEditingLimit] = useState(false);
+  const [shownLimit, setShownLimit] = useState(limit);
+  const [limitDraft, setLimitDraft] = useState(String(limit));
+  const [limitError, setLimitError] = useState<string | null>(null);
+  const [settingsState, settingsAction, settingsPending] = useActionState(saveLimit, undefined as OrganisationFormState | undefined);
   const incoming = [...(selected ?? [])].sort().join("\n");
   const [applied, setApplied] = useState(incoming);
   const [saved, setSaved] = useState(() => new Set(selected ?? []));
@@ -42,6 +64,16 @@ export function OrganisationChoices({
     setSaved(next);
     setDraft(next);
   }
+
+  useEffect(() => {
+    if (!settingsOpen) {
+      return;
+    }
+    const node = settingsRef.current;
+    if (node && !node.open) {
+      node.showModal();
+    }
+  }, [settingsOpen]);
 
   useEffect(() => {
     if (!open) {
@@ -81,6 +113,44 @@ export function OrganisationChoices({
 
   function deselectAll() {
     setDraft(new Set());
+  }
+
+  async function saveLimit(previous: OrganisationFormState | undefined, formData: FormData) {
+    const result = await setLinkedOrganisationLimitAction(previous, formData);
+    if (result.saved) {
+      const savedLimit = parseLinkedOrganisationLimit(formData.get("limit"));
+      if (savedLimit !== null) {
+        setShownLimit(savedLimit);
+      }
+      setEditingLimit(false);
+    }
+    return result;
+  }
+
+  function openSettings() {
+    setShownLimit(limit);
+    setLimitDraft(String(limit));
+    setLimitError(null);
+    setEditingLimit(false);
+    setSettingsOpen(true);
+  }
+
+  function startEditingLimit() {
+    setLimitDraft(String(shownLimit));
+    setLimitError(null);
+    setEditingLimit(true);
+  }
+
+  function applyDraftLimit(event: { preventDefault: () => void }) {
+    event.preventDefault();
+    const parsed = parseLinkedOrganisationLimit(limitDraft);
+    if (parsed === null) {
+      setLimitError(`Enter a whole number from 1 to ${LINKED_ORGANISATION_LIMIT_MAX}.`);
+      return;
+    }
+    onLimitChange?.(parsed);
+    setShownLimit(parsed);
+    setEditingLimit(false);
   }
 
   function openDialog() {
@@ -220,26 +290,160 @@ export function OrganisationChoices({
       {[...saved].map((id) => (
         <input key={id} type="hidden" name="organisationIds" value={id} />
       ))}
-      <legend className="text-sm font-medium">Linked organisations</legend>
-      {organisations.length === 0 ? (
-        <p className="text-sm text-ink/70 dark:text-paper/70">Approve an organisation in Resource Management before linking it.</p>
-      ) : (
+      {programId ? null : <input type="hidden" name="linkedOrganisationLimit" value={limit} />}
+      <legend className="sr-only">Linked organisations</legend>
+      <div className="flex items-center gap-1">
+        {organisations.length === 0 ? (
+          <p className="text-sm text-ink/70 dark:text-paper/70">Approve an organisation in Resource Management before linking it.</p>
+        ) : (
+          <button
+            type="button"
+            className={`inline-flex h-11 items-center justify-center border border-ink/20 px-4 text-sm font-medium dark:border-paper/25 ${buttonCorners} ${focusRing}`}
+            aria-haspopup="dialog"
+            onClick={openDialog}
+          >
+            Linked organisations
+            <span className="ml-2 text-ink/70 dark:text-paper/70">{savedLabel}</span>
+          </button>
+        )}
         <button
           type="button"
-          className={`inline-flex h-11 items-center justify-center border border-ink/20 px-4 text-sm font-medium dark:border-paper/25 ${buttonCorners} ${focusRing}`}
-          aria-haspopup="dialog"
-          onClick={openDialog}
+          aria-label="Linked organisation limit"
+          className={`inline-flex size-11 items-center justify-center border border-ink/20 dark:border-paper/25 ${buttonCorners} ${focusRing}`}
+          onClick={openSettings}
         >
-          Linked organisations
-          <span className="ml-2 text-ink/70 dark:text-paper/70">{savedLabel}</span>
+          <SettingsIcon />
         </button>
-      )}
+      </div>
       {messages.length > 0 ? (
         <p id="program-organisations-error" role="alert" className="text-sm text-red-700 dark:text-red-400">
           {messages[0]}
         </p>
       ) : null}
       {open ? createPortal(dialog, document.body) : null}
+      {settingsOpen
+        ? createPortal(
+            <dialog
+              ref={settingsRef}
+              aria-labelledby={settingsTitleId}
+              className={dialogClass}
+              onClose={() => setSettingsOpen(false)}
+              onCancel={(event) => {
+                event.preventDefault();
+                setSettingsOpen(false);
+              }}
+            >
+              <h2 id={settingsTitleId} className="text-xl font-semibold">
+                Linked organisation limit
+              </h2>
+              <p className="mt-2 text-sm text-ink/70 dark:text-paper/70">
+                A program can be linked to at most this many organisations.
+              </p>
+              {editingLimit ? (
+                programId ? (
+                  <form action={settingsAction} className="mt-4 flex flex-col gap-4">
+                    <input type="hidden" name="programId" value={programId} />
+                    <LimitField id={limitId} value={limitDraft} onChange={setLimitDraft} />
+                    {settingsState?.formError ? (
+                      <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+                        {settingsState.formError}
+                      </p>
+                    ) : null}
+                    <LimitActions pending={settingsPending} onClose={() => setSettingsOpen(false)} />
+                  </form>
+                ) : (
+                  <form onSubmit={applyDraftLimit} className="mt-4 flex flex-col gap-4">
+                    <LimitField id={limitId} value={limitDraft} onChange={setLimitDraft} />
+                    {limitError ? (
+                      <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+                        {limitError}
+                      </p>
+                    ) : null}
+                    <LimitActions pending={false} onClose={() => setSettingsOpen(false)} />
+                  </form>
+                )
+              ) : (
+                <div className="mt-4 flex flex-col gap-4">
+                  <div>
+                    <p className="text-sm font-medium">Maximum organisations</p>
+                    <p className="mt-2 text-3xl font-semibold tabular-nums">{shownLimit}</p>
+                  </div>
+                  <div className="flex gap-3">
+                    <button
+                      type="button"
+                      className={`inline-flex h-11 items-center justify-center bg-ink px-5 text-sm font-medium text-paper dark:bg-paper dark:text-ink ${buttonCorners} ${focusRing}`}
+                      onClick={startEditingLimit}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className={`inline-flex h-11 items-center justify-center border border-ink/20 px-5 text-sm font-medium dark:border-paper/25 ${buttonCorners} ${focusRing}`}
+                      onClick={() => setSettingsOpen(false)}
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              )}
+            </dialog>,
+            document.body,
+          )
+        : null}
     </fieldset>
+  );
+}
+
+function LimitField({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-sm font-medium">
+        Maximum organisations
+      </label>
+      <input
+        id={id}
+        name="limit"
+        type="number"
+        min={1}
+        max={LINKED_ORGANISATION_LIMIT_MAX}
+        required
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className={`${controlClass} h-11 w-full`}
+      />
+    </div>
+  );
+}
+
+function LimitActions({ pending, onClose }: { pending: boolean; onClose: () => void }) {
+  return (
+    <div className="flex gap-3">
+      <button
+        type="submit"
+        disabled={pending}
+        className={`inline-flex h-11 items-center justify-center bg-ink px-5 text-sm font-medium text-paper disabled:opacity-60 dark:bg-paper dark:text-ink ${buttonCorners} ${focusRing}`}
+      >
+        {pending ? "Saving…" : "Save"}
+      </button>
+      <button
+        type="button"
+        className={`inline-flex h-11 items-center justify-center border border-ink/20 px-5 text-sm font-medium dark:border-paper/25 ${buttonCorners} ${focusRing}`}
+        onClick={onClose}
+      >
+        Close
+      </button>
+    </div>
+  );
+}
+
+function SettingsIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8">
+      <path
+        strokeLinejoin="round"
+        d="M10.3 3.6a1.8 1.8 0 0 1 3.4 0l.3 1.1a1.8 1.8 0 0 0 2.2 1.2l1.1-.3a1.8 1.8 0 0 1 2.4 2.4l-.3 1.1a1.8 1.8 0 0 0 1.2 2.2l1.1.3a1.8 1.8 0 0 1 0 3.4l-1.1.3a1.8 1.8 0 0 0-1.2 2.2l.3 1.1a1.8 1.8 0 0 1-2.4 2.4l-1.1-.3a1.8 1.8 0 0 0-2.2 1.2l-.3 1.1a1.8 1.8 0 0 1-3.4 0l-.3-1.1a1.8 1.8 0 0 0-2.2-1.2l-1.1.3a1.8 1.8 0 0 1-2.4-2.4l.3-1.1a1.8 1.8 0 0 0-1.2-2.2l-1.1-.3a1.8 1.8 0 0 1 0-3.4l1.1-.3a1.8 1.8 0 0 0 1.2-2.2l-.3-1.1a1.8 1.8 0 0 1 2.4-2.4l1.1.3a1.8 1.8 0 0 0 2.2-1.2l.3-1.1Z"
+      />
+      <circle cx="12" cy="12" r="2.6" />
+    </svg>
   );
 }

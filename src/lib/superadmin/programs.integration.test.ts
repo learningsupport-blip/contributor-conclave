@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
 import { createOrganisation, disapproveOrganisation } from "@/lib/superadmin/organisations";
 import { createProduct } from "@/lib/superadmin/products";
-import { createProgram, getProgram, listLinkableProducts, updateProgram, updateProgramSprint } from "@/lib/superadmin/programs";
+import { createProgram, getProgram, listLinkableProducts, setLinkedOrganisationLimit, updateProgram, updateProgramSprint } from "@/lib/superadmin/programs";
 import { insertUser, removeFixtures } from "@/test/fixtures";
 
 const domain = "@program-test.example";
@@ -263,5 +263,63 @@ describe("programs", () => {
     expect(saved.ok).toBe(true);
     const timeline = await getProgram(superadminId, created.data.id);
     expect(timeline.ok && [...timeline.data.organisationIds].sort()).toEqual([added.data.id, kept.data.id].sort());
+  });
+
+  it("keeps a program within its linked organisation limit until that limit is raised", async () => {
+    const suffix = `${superadminId.slice(0, 8)}-limit`;
+    const product = await createProduct(superadminId, {
+      category: "NIAT",
+      name: `Program Limit ${suffix}`,
+      associateAllCampuses: false,
+      profileVerificationEnabled: false,
+    });
+    const first = await createOrganisation(superadminId, {
+      name: `Program Limit One ${suffix}`,
+      program: "GSOC",
+      websiteUrl: "https://program-limit-one.example",
+      repositoryUrl: "https://github.com/program-limit-one",
+      technologies: ["React"],
+    });
+    const second = await createOrganisation(superadminId, {
+      name: `Program Limit Two ${suffix}`,
+      program: "GSOC",
+      websiteUrl: "https://program-limit-two.example",
+      repositoryUrl: "https://github.com/program-limit-two",
+      technologies: ["Go"],
+    });
+    expect(product.ok && first.ok && second.ok).toBe(true);
+    if (!product.ok || !first.ok || !second.ok) {
+      return;
+    }
+
+    const created = await createProgram(superadminId, {
+      name: `Program Limit Cohort ${suffix}`,
+      productIds: [product.data.id],
+      organisationIds: [first.data.id],
+      linkedOrganisationLimit: 1,
+      startsOn: new Date("2026-11-15T00:00:00.000Z"),
+      endsOn: new Date("2027-03-14T00:00:00.000Z"),
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+    const opened = await getProgram(superadminId, created.data.id);
+    expect(opened.ok && opened.data.linkedOrganisationLimit).toBe(1);
+
+    const input = {
+      name: `Program Limit Cohort ${suffix}`,
+      productIds: [product.data.id],
+      organisationIds: [first.data.id, second.data.id],
+      startsOn: new Date("2026-11-15T00:00:00.000Z"),
+      endsOn: new Date("2027-03-14T00:00:00.000Z"),
+    };
+    expect(await updateProgram(superadminId, created.data.id, input)).toMatchObject({
+      ok: false,
+      fieldErrors: { organisationIds: ["Choose 1 organisation or fewer."] },
+    });
+    expect(await setLinkedOrganisationLimit(superadminId, created.data.id, 0)).toMatchObject({ ok: false });
+    expect((await setLinkedOrganisationLimit(superadminId, created.data.id, 2)).ok).toBe(true);
+    expect((await updateProgram(superadminId, created.data.id, input)).ok).toBe(true);
   });
 });

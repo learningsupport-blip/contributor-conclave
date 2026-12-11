@@ -6,6 +6,10 @@ import { db } from "@/lib/db";
 import { logError } from "@/lib/log";
 import { requireSuperAdminActor } from "@/lib/superadmin/access";
 import {
+  DEFAULT_LINKED_ORGANISATION_LIMIT,
+  LINKED_ORGANISATION_LIMIT_MAX,
+  linkedOrganisationLimitMessage,
+  parseLinkedOrganisationLimit,
   PROGRAM_ITEM_LIMIT,
   PROGRAM_WEEK_LIMIT,
   type ProgramInput,
@@ -79,6 +83,7 @@ export type ProgramTimeline = {
   endsOn: string;
   timelineError: string | null;
   organisationIds: string[];
+  linkedOrganisationLimit: number;
   mentorOrganisationCount: number;
   months: ProgramMonthRecord[];
 };
@@ -209,6 +214,41 @@ export async function setMentorOrganisationCount(
   return { ok: true, data: { id: program.id } };
 }
 
+export async function setLinkedOrganisationLimit(
+  actorId: string,
+  programId: string,
+  count: number,
+): Promise<AdminSuccess<{ id: string }> | AdminError> {
+  const actor = await requireSuperAdminActor(actorId, "programs");
+  if (!actor.ok) {
+    return actor;
+  }
+  if (!z.uuid().safeParse(programId).success) {
+    return adminInvalid("Program not found.");
+  }
+  if (parseLinkedOrganisationLimit(count) === null) {
+    return adminInvalid(`Enter a whole number from 1 to ${LINKED_ORGANISATION_LIMIT_MAX}.`);
+  }
+  const program = await db.program.findUnique({
+    where: { id: programId },
+    select: {
+      id: true,
+      organisations: { where: { organisation: { approved: true } }, select: { organisationId: true } },
+    },
+  });
+  if (!program) {
+    return adminInvalid("Program not found.");
+  }
+  if (count < program.organisations.length) {
+    const chosen = program.organisations.length;
+    return adminInvalid(
+      `This program already has ${chosen} linked ${chosen === 1 ? "organisation" : "organisations"}.`,
+    );
+  }
+  await db.program.update({ where: { id: program.id }, data: { linkedOrganisationLimit: count } });
+  return { ok: true, data: { id: program.id } };
+}
+
 export async function setStudentOrganisationCount(
   actorId: string,
   programId: string,
@@ -283,6 +323,7 @@ export async function getProgram(actorId: string, programId: string): Promise<Ad
       startsOn: true,
       endsOn: true,
       mentorOrganisationCount: true,
+      linkedOrganisationLimit: true,
       products: { select: { productId: true } },
       organisations: {
         where: { organisation: { approved: true } },
@@ -356,6 +397,7 @@ export async function getProgram(actorId: string, programId: string): Promise<Ad
       name: program.name,
       productIds: program.products.map((link) => link.productId),
       organisationIds: program.organisations.map((link) => link.organisationId),
+      linkedOrganisationLimit: program.linkedOrganisationLimit,
       startsOn: formatIsoDate(program.startsOn),
       endsOn: formatIsoDate(program.endsOn),
       mentorOrganisationCount: program.mentorOrganisationCount,
@@ -414,6 +456,11 @@ export async function createProgram(
       return adminInvalid(range.message, { endsOn: [range.message] });
     }
     const organisationIds = input.organisationIds ?? [];
+    const linkedOrganisationLimit = input.linkedOrganisationLimit ?? DEFAULT_LINKED_ORGANISATION_LIMIT;
+    if (organisationIds.length > linkedOrganisationLimit) {
+      const message = linkedOrganisationLimitMessage(linkedOrganisationLimit);
+      return adminInvalid(message, { organisationIds: [message] });
+    }
     const program = await db.$transaction(async (tx) => {
       if (!(await knownProducts(input.productIds, tx))) {
         throw new ProductChoiceError();
@@ -427,6 +474,7 @@ export async function createProgram(
           startsOn: input.startsOn,
           endsOn: input.endsOn,
           createdById: actor.data.id,
+          linkedOrganisationLimit,
           products: { create: input.productIds.map((productId) => ({ productId })) },
           organisations: { create: organisationIds.map((organisationId) => ({ organisationId })) },
           months: {
@@ -465,6 +513,17 @@ export async function updateProgram(
   const range = schedulesForRange(input.startsOn, input.endsOn);
   if (!range.ok) {
     return adminInvalid(range.message, { endsOn: [range.message] });
+  }
+  const current = await db.program.findUnique({
+    where: { id: programId },
+    select: { linkedOrganisationLimit: true },
+  });
+  if (!current) {
+    return adminInvalid("Program not found.");
+  }
+  if ((input.organisationIds?.length ?? 0) > current.linkedOrganisationLimit) {
+    const message = linkedOrganisationLimitMessage(current.linkedOrganisationLimit);
+    return adminInvalid(message, { organisationIds: [message] });
   }
 
   try {

@@ -64,7 +64,7 @@ export default async function StudentPullRequestDetailPage({
         profile={profile}
         calendar={<ProfileContributionCalendar username={detail.data.githubUsername} />}
       >
-        <GitHubInsights username={detail.data.githubUsername} showCalendar={false} />
+        <GitHubInsights username={detail.data.githubUsername} showCalendar={false} showProfile={false} />
       </StudentPullRequestDetailBoard>
     </main>
   );

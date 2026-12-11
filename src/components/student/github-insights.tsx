@@ -24,9 +24,11 @@ const card = "rounded-2xl border border-ink/10 bg-white/50 p-4 sm:p-5 dark:borde
 export async function GitHubInsights({
   username,
   showCalendar = true,
+  showProfile = true,
 }: {
   username: string | null;
   showCalendar?: boolean;
+  showProfile?: boolean;
 }) {
   const updatedAt = formatTimestamp(new Date());
 
@@ -62,16 +64,18 @@ export async function GitHubInsights({
     <div className="flex flex-col gap-4">
       <InsightsHeader login={login} updatedAt={updatedAt} />
 
-      <div className="grid gap-4 lg:grid-cols-5">
-        <section className={`${card} lg:col-span-1 lg:row-span-2`}>
-          <h2 className="sr-only">GitHub profile</h2>
-          {profile.ok ? (
-            <ProfileCard profile={profile.data} />
-          ) : (
-            <GitHubGate result={profile}>{() => null}</GitHubGate>
-          )}
-        </section>
-        <div className="grid gap-4 sm:grid-cols-2 lg:col-span-4 lg:grid-cols-4">
+      <div className={showProfile ? "grid gap-4 lg:grid-cols-5" : "grid gap-4"}>
+        {showProfile ? (
+          <section className={`${card} lg:col-span-1 lg:row-span-2`}>
+            <h2 className="sr-only">GitHub profile</h2>
+            {profile.ok ? (
+              <ProfileCard profile={profile.data} />
+            ) : (
+              <GitHubGate result={profile}>{() => null}</GitHubGate>
+            )}
+          </section>
+        ) : null}
+        <div className={showProfile ? "grid gap-4 sm:grid-cols-2 lg:col-span-4 lg:grid-cols-4" : "grid gap-4 sm:grid-cols-2 lg:grid-cols-4"}>
           <Stat label="Repositories" value={profile.ok ? String(profile.data.publicRepos) : "—"} />
           <Stat label="Original" value={breakdown ? String(breakdown.original) : "—"} />
           <Stat label="Forked" value={breakdown ? String(breakdown.forked) : "—"} />
@@ -88,6 +92,7 @@ export async function GitHubInsights({
           <Stat label="Following" value={profile.ok ? String(profile.data.following) : "—"} />
         </div>
       </div>
+      {showProfile || profile.ok ? null : <GitHubGate result={profile}>{() => null}</GitHubGate>}
       {catalogNote !== null ? (
         <p className="text-sm text-ink/70 dark:text-paper/70">
           Original, forked, archived, stars, and forks are counted from the {catalogNote} repositories

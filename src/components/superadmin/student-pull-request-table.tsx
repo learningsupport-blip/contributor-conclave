@@ -9,9 +9,11 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { TextareaField } from "@/components/ui/textarea-field";
 import { buttonCorners, controlClass, focusRing } from "@/components/ui/styles";
 import { SCORE_METRICS, type ScoreMetricKey } from "@/lib/mentor/raised-pull-request-score";
+import { activityPage } from "@/lib/student/activity-page";
 import type { StudentProgramPullRequest } from "@/lib/superadmin/student-pull-requests";
 
 const quietButton = `inline-flex h-9 items-center justify-center border border-ink/20 px-3 text-sm font-medium dark:border-paper/25 ${buttonCorners} ${focusRing}`;
+const ORGANISATION_PAGE_SIZE = 3;
 
 const statusTone = {
   Draft: "pending",
@@ -29,7 +31,10 @@ export function StudentPullRequestTable({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
   const selected = submissions.find((submission) => submission.id === selectedId) ?? null;
+  const listed = mode === "organisation" ? activityPage(submissions, page, ORGANISATION_PAGE_SIZE) : { page: 1, pages: 1, total: submissions.length, items: submissions };
+  const serialOffset = (listed.page - 1) * ORGANISATION_PAGE_SIZE;
 
   function openScore(id: string) {
     setSelectedId(id);
@@ -38,9 +43,9 @@ export function StudentPullRequestTable({
 
   const rows =
     mode === "organisation"
-      ? submissions.map((submission, index) => ({
+      ? listed.items.map((submission, index) => ({
           id: submission.id,
-          serial: String(index + 1),
+          serial: String(serialOffset + index + 1),
           pull: (
             <a href={submission.url} target="_blank" rel="noreferrer" className={`font-medium underline underline-offset-4 ${focusRing}`}>
               {submission.title}
@@ -54,7 +59,7 @@ export function StudentPullRequestTable({
             </button>
           ),
         }))
-      : submissions.map((submission) => ({
+      : listed.items.map((submission) => ({
           id: submission.id,
           student: submission.studentName,
           organisation: submission.organisationName,
@@ -98,6 +103,29 @@ export function StudentPullRequestTable({
         }
         rows={rows}
       />
+      {listed.pages > 1 ? (
+        <nav aria-label="Pull request pages" className="mt-4 flex flex-wrap items-center justify-end gap-3 text-sm">
+          <button
+            type="button"
+            disabled={listed.page <= 1}
+            onClick={() => setPage(listed.page - 1)}
+            className={`underline underline-offset-4 disabled:text-ink/70 disabled:no-underline disabled:opacity-100 dark:disabled:text-paper/70 ${focusRing}`}
+          >
+            Previous
+          </button>
+          <p>
+            Page {listed.page} of {listed.pages}
+          </p>
+          <button
+            type="button"
+            disabled={listed.page >= listed.pages}
+            onClick={() => setPage(listed.page + 1)}
+            className={`underline underline-offset-4 disabled:text-ink/70 disabled:no-underline disabled:opacity-100 dark:disabled:text-paper/70 ${focusRing}`}
+          >
+            Next
+          </button>
+        </nav>
+      ) : null}
       <StudentPullRequestScoreDialog submission={selected} dialogRef={dialogRef} />
     </>
   );

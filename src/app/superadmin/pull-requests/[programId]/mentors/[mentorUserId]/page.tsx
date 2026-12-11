@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import { GitHubInsights } from "@/components/student/github-insights";
+import { GitHubInsights, ProfileContributionCalendar } from "@/components/student/github-insights";
 import { MentorPullRequestDetailBoard } from "@/components/superadmin/mentor-pull-request-detail";
 import { ErrorState } from "@/components/ui/error-state";
 import { focusRing } from "@/components/ui/styles";
@@ -61,8 +61,12 @@ export default async function MentorPullRequestDetailPage({
           Mentor PR Management
         </Link>
       </p>
-      <MentorPullRequestDetailBoard detail={detail.data} profile={profile}>
-        <GitHubInsights username={detail.data.githubUsername} />
+      <MentorPullRequestDetailBoard
+        detail={detail.data}
+        profile={profile}
+        calendar={<ProfileContributionCalendar username={detail.data.githubUsername} />}
+      >
+        <GitHubInsights username={detail.data.githubUsername} showCalendar={false} showProfile={false} />
       </MentorPullRequestDetailBoard>
     </main>
   );

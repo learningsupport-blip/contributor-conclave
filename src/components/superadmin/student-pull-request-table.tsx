@@ -13,7 +13,7 @@ import { activityPage } from "@/lib/student/activity-page";
 import type { StudentProgramPullRequest } from "@/lib/superadmin/student-pull-requests";
 
 const quietButton = `inline-flex h-9 items-center justify-center border border-ink/20 px-3 text-sm font-medium dark:border-paper/25 ${buttonCorners} ${focusRing}`;
-const ORGANISATION_PAGE_SIZE = 3;
+const ORGANISATION_PAGE_SIZE = 4;
 
 const statusTone = {
   Draft: "pending",

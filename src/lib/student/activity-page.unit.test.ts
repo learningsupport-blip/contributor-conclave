@@ -23,14 +23,14 @@ describe("activity page", () => {
     expect(activityPage([], 1)).toEqual({ page: 1, pages: 1, total: 0, items: [] });
   });
 
-  it("shows three items when a page of three is requested", () => {
-    expect(activityPage(events, 1, 3)).toEqual({
+  it("shows four items when a page of four is requested", () => {
+    expect(activityPage(events, 1, 4)).toEqual({
       page: 1,
-      pages: 3,
+      pages: 2,
       total: 7,
-      items: ["a", "b", "c"],
+      items: ["a", "b", "c", "d"],
     });
-    expect(activityPage(events, 3, 3).items).toEqual(["g"]);
+    expect(activityPage(events, 2, 4).items).toEqual(["e", "f", "g"]);
   });
 
   it("stays on a real page when the requested page is outside the list", () => {

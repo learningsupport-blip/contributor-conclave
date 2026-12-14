@@ -64,9 +64,7 @@ export type StudentPullRequestDetail = {
   organisationChanges: OrganisationChangeView[];
 };
 
-export function contributionStatsLabel(input: { raised: number; merged: number; closed: number }): string {
-  return `${input.raised} Raised ${input.merged} merged ${input.closed} closed`;
-}
+export { contributionStatsLabel } from "@/lib/superadmin/contribution-stats";
 
 /** Counts raised / merged / closed for one student's program pull requests. */
 export function summariseStudentPullRequests(

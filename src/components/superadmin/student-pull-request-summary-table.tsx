@@ -1,11 +1,14 @@
-import Link from "next/link";
+"use client";
 
+import Link from "next/link";
+import { useState } from "react";
+
+import { NameSearch } from "@/components/superadmin/name-search";
 import { DataTable } from "@/components/ui/data-table";
 import { buttonCorners, focusRing } from "@/components/ui/styles";
-import {
-  contributionStatsLabel,
-  type StudentProgramPullRequestSummary,
-} from "@/lib/superadmin/student-pull-requests";
+import { contributionStatsLabel } from "@/lib/superadmin/contribution-stats";
+import { directoryMatches } from "@/lib/superadmin/directory-search";
+import type { StudentProgramPullRequestSummary } from "@/lib/superadmin/student-pull-requests";
 
 const quietLink = `inline-flex h-9 items-center justify-center border border-ink/20 px-3 text-sm font-medium dark:border-paper/25 ${buttonCorners} ${focusRing}`;
 
@@ -16,11 +19,21 @@ export function StudentPullRequestSummaryTable({
   programId: string;
   students: StudentProgramPullRequestSummary[];
 }) {
+  const [query, setQuery] = useState("");
+  const visible = students.filter((student) => directoryMatches(query, [student.studentName]));
+  const searching = query.trim().length > 0;
+
   return (
-    <DataTable
+    <div className="flex flex-col gap-4">
+      <NameSearch value={query} onChange={setQuery} label="Search students" placeholder="Search students" />
+      <DataTable
       caption="Student pull request summaries"
-      emptyTitle="No pull requests"
-      emptyDescription="Students who submit Pre Month Prep or sprint pull requests for this program appear here."
+      emptyTitle={searching ? "No matching students" : "No pull requests"}
+      emptyDescription={
+        searching
+          ? "Try a different name."
+          : "Students who submit Pre Month Prep or sprint pull requests for this program appear here."
+      }
       columns={[
         { key: "student", header: "Student Name" },
         { key: "program", header: "Program Enrolled" },
@@ -28,7 +41,7 @@ export function StudentPullRequestSummaryTable({
         { key: "stats", header: "Contribution Stats" },
         { key: "action", header: "Action" },
       ]}
-      rows={students.map((student) => ({
+      rows={visible.map((student) => ({
         id: student.studentUserId,
         student: student.studentName,
         program: (
@@ -46,6 +59,7 @@ export function StudentPullRequestSummaryTable({
           </Link>
         ),
       }))}
-    />
+      />
+    </div>
   );
 }

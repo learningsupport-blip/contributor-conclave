@@ -8,6 +8,11 @@ import { db } from "@/lib/db";
 import { requireMentorActor } from "@/lib/mentor/access";
 import { enrollmentClosedMessage, formatRange, openEnrollmentDate } from "@/lib/superadmin/program-schedule";
 import { requireSuperAdminActor } from "@/lib/superadmin/access";
+import {
+  mentorOrganisationChangeSelect,
+  presentMentorOrganisationChanges,
+  archiveReplacedMentorOrganisations,
+} from "@/lib/mentor/organisation-change-history";
 import { MENTOR_PROGRAM_ORGANISATION_COUNT, type MentorProgramChoice, type MentorProgramOffer } from "@/lib/mentor/program-enrollment-shared";
 
 export { MENTOR_PROGRAM_ORGANISATION_COUNT, type MentorProgramChoice, type MentorProgramOffer };
@@ -66,6 +71,7 @@ export async function listMentorPrograms(userId: string): Promise<AdminSuccess<{
         organisationsUnlocked: true,
         organisationChangeRequested: true,
         organisations: { select: { organisationId: true } },
+        organisationChanges: { orderBy: { changedAt: "desc" }, select: mentorOrganisationChangeSelect },
       },
     }),
   ]);
@@ -91,6 +97,7 @@ export async function listMentorPrograms(userId: string): Promise<AdminSuccess<{
         organisationCount: enrollment.program.mentorOrganisationCount,
         selectedIds: enrollment.organisations.map((organisation) => organisation.organisationId),
         options: enrollment.program.organisations.map((link) => link.organisation),
+        organisationChanges: presentMentorOrganisationChanges(enrollment.organisationChanges),
       })),
     },
   };
@@ -170,6 +177,12 @@ async function replaceOrganisations(input: {
   const removed = input.previousIds.filter((id) => !next.has(id));
   const added = input.organisationIds.filter((id) => !input.previousIds.includes(id));
   await db.$transaction(async (tx) => {
+    await archiveReplacedMentorOrganisations(tx, {
+      enrollmentId: input.enrollmentId,
+      changedById: input.assignedById,
+      previousOrganisationIds: input.previousIds,
+      nextOrganisationIds: input.organisationIds,
+    });
     await tx.mentorProgramOrganisation.deleteMany({ where: { enrollmentId: input.enrollmentId } });
     await tx.mentorProgramOrganisation.createMany({
       data: input.organisationIds.map((organisationId) => ({ enrollmentId: input.enrollmentId, organisationId })),
@@ -385,7 +398,7 @@ async function writeOrganisations(
   if (mode === "mentor" && !enrollment.organisationsUnlocked) {
     return adminInvalid("Organisation locked.");
   }
-  if (mode === "requested" && !enrollment.organisationsUnlocked && !enrollment.organisationChangeRequested) {
+  if (mode !== "mentor" && !enrollment.organisationsUnlocked && !enrollment.organisationChangeRequested) {
     return adminInvalid("Organisation locked.");
   }
   await replaceOrganisations({

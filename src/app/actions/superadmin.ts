@@ -255,6 +255,7 @@ export async function setOrganisationGithubUrlAction(
   const result = await setOrganisationGithubUrl(actor.id, text(formData, "organisationId"), parsed.data, {
     umbrella: text(formData, "umbrella") === "true",
     githubLinks: texts(formData, "githubLink"),
+    otherLinks: texts(formData, "otherLink"),
   });
   await recordObservedRequest({
     path: "/superadmin/resources",

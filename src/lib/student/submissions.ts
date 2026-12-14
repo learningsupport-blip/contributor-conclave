@@ -4,7 +4,8 @@ import { github as defaultGitHub } from "@/lib/github/service";
 import type { GitHubResult, ValidatedPullRequest } from "@/lib/github/types";
 import { db } from "@/lib/db";
 import { logError } from "@/lib/log";
-import { submissionOrganisationError } from "@/lib/student/program-organisations";
+import { parseOtherPullRequest } from "@/lib/organisations/other-link";
+import { otherLinkSubmissionAllowed, submissionOrganisationError } from "@/lib/student/program-organisations";
 import {
   canonicalSubmission,
   pullRequestAuthorMatches,
@@ -73,13 +74,14 @@ export async function submitStudentPullRequest(
     };
   }
 
-  const canonical = canonicalSubmission(input.pullRequestUrl);
+  const canonical = canonicalSubmission(input.pullRequestUrl) ?? parseOtherPullRequest(input.pullRequestUrl);
   if (!canonical) {
     return fieldError(
       "pullRequestUrl",
-      "Enter a GitHub pull request URL, such as https://github.com/owner/repo/pull/1.",
+      "Enter a pull request URL, such as https://github.com/owner/repo/pull/1.",
     );
   }
+  const otherHost = canonicalSubmission(input.pullRequestUrl) === null;
 
   const techStackId = input.techStackId?.trim() ?? "";
   if (techStackId) {
@@ -104,6 +106,12 @@ export async function submitStudentPullRequest(
   if (organisationError) {
     return fieldError("pullRequestUrl", organisationError);
   }
+  if (otherHost && !(await otherLinkSubmissionAllowed(userId, canonical.repository))) {
+    return fieldError("pullRequestUrl", "Submit a pull request under an other link saved for your organisation.");
+  }
+  if (otherHost) {
+    return storeSubmission(userId, profile.id, canonical, techStackId);
+  }
 
   const validated = await pullRequests.validatePullRequestUrl(input.pullRequestUrl);
   if (!validated.ok) {
@@ -120,13 +128,22 @@ export async function submitStudentPullRequest(
     );
   }
 
+  return storeSubmission(userId, profile.id, canonical, techStackId);
+}
+
+async function storeSubmission(
+  userId: string,
+  studentId: string,
+  canonical: { url: string; repository: string; number: number },
+  techStackId: string,
+): Promise<SubmissionSuccess | SubmissionFailure> {
   const detail = `status=PENDING repository=${canonical.repository} pull=${canonical.number}`.slice(0, 500);
 
   try {
     const submission = await db.$transaction(async (tx) => {
       const created = await tx.pRSubmission.create({
         data: {
-          studentId: profile.id,
+          studentId,
           githubPrUrl: canonical.url,
           repository: canonical.repository,
           ...(techStackId ? { techStackId } : {}),

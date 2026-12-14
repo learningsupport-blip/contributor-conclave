@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { canonicalPullRequestUrl, parsePullRequestUrl } from "@/lib/github/parse";
+import { parseOtherPullRequest } from "@/lib/organisations/other-link";
 
 import { toFieldErrors } from "@/lib/auth/validation";
 
@@ -9,8 +10,8 @@ const pullRequestUrlSchema = z
   .trim()
   .min(1, { error: "Enter a GitHub pull request URL." })
   .max(300, { error: "Pull request URL must be 300 characters or fewer." })
-  .refine((value) => parsePullRequestUrl(value) !== null, {
-    error: "Enter a GitHub pull request URL, such as https://github.com/owner/repo/pull/1.",
+  .refine((value) => parsePullRequestUrl(value) !== null || parseOtherPullRequest(value) !== null, {
+    error: "Enter a pull request URL, such as https://github.com/owner/repo/pull/1.",
   });
 
 export const pullRequestSubmissionSchema = z.object({

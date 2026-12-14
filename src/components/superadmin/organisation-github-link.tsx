@@ -26,12 +26,14 @@ export function OrganisationGithubLink({
   repositoryUrl,
   umbrella = false,
   githubLinks = [],
+  otherLinks = [],
 }: {
   id?: string | null;
   name: string;
   repositoryUrl: string;
   umbrella?: boolean;
   githubLinks?: string[];
+  otherLinks?: string[];
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -39,6 +41,7 @@ export function OrganisationGithubLink({
   const fieldId = useId();
   const [umbrellaOn, setUmbrellaOn] = useState(umbrella);
   const [links, setLinks] = useState(githubLinks);
+  const [others, setOthers] = useState(otherLinks);
   const [state, action, pending] = useActionState(submit, undefined);
 
   async function submit(previous: OrganisationFormState | undefined, formData: FormData) {
@@ -67,7 +70,7 @@ export function OrganisationGithubLink({
           GitHub link
         </h2>
         <p className="mt-2 text-sm text-ink/70 dark:text-paper/70">
-          Pull requests are accepted when their GitHub account matches this link for {name}. An umbrella organisation also accepts each sub organisation listed below.
+          Pull requests are accepted when their GitHub account matches this link for {name}. An umbrella organisation also accepts each sub organisation listed below. An other link accepts pull requests under that address, such as https://git.owaspblt.org/BLT/pull/341.
         </p>
         {id ? (
           <form key={`${id}:${repositoryUrl}`} action={action} className="mt-6 flex flex-col gap-5" aria-label={`GitHub link for ${name}`}>
@@ -129,6 +132,45 @@ export function OrganisationGithubLink({
                 </button>
               </fieldset>
             ) : null}
+            <fieldset className="flex flex-col gap-3">
+              <legend className="text-sm font-medium">Other links</legend>
+              <p className="text-sm text-ink/70 dark:text-paper/70">
+                Add a repository address from another Git host. A pull request is accepted when its address starts with that link.
+              </p>
+              {others.map((link, index) => (
+                <div key={`${fieldId}-other-${index}`} className="flex items-center gap-2">
+                  <input
+                    name="otherLink"
+                    type="url"
+                    value={link}
+                    aria-label={`Other link ${index + 1}`}
+                    placeholder="https://git.example.org/BLT"
+                    className={`min-w-0 flex-1 ${controlClass}`}
+                    onChange={(event) => setOthers(others.map((current, currentIndex) => (currentIndex === index ? event.target.value : current)))}
+                  />
+                  <button
+                    type="button"
+                    className={quietButton}
+                    onClick={() => setOthers(others.filter((_, currentIndex) => currentIndex !== index))}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+              {state?.fieldErrors?.otherLink?.map((message) => (
+                <p key={message} role="alert" className="text-sm text-red-700 dark:text-red-400">
+                  {message}
+                </p>
+              ))}
+              <button
+                type="button"
+                className={`${quietButton} self-start`}
+                disabled={others.length >= 20}
+                onClick={() => setOthers([...others, ""])}
+              >
+                Add other link
+              </button>
+            </fieldset>
             {state?.formError ? (
               <p role="alert" className="text-sm text-red-700 dark:text-red-400">
                 {state.formError}

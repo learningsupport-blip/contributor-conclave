@@ -35,7 +35,7 @@ describe("pull request submission input", () => {
       "",
       "not a url",
       "http://github.com/octocat/hello/pull/1",
-      "https://example.com/octocat/hello/pull/1",
+      "https://example.com/not-a-pull",
       "https://github.com/octocat/hello/issues/1",
       "https://user:secret@github.com/octocat/hello/pull/1",
       "https://github.com/octocat/hello/pull/0",
@@ -53,6 +53,14 @@ describe("pull request submission input", () => {
       }
       expect(submissionFieldErrors(parsed.error).pullRequestUrl?.length).toBeGreaterThan(0);
     }
+  });
+
+  it("accepts a pull request on another Git host", () => {
+    const parsed = pullRequestSubmissionSchema.safeParse({
+      pullRequestUrl: "https://git.owaspblt.org/BLT/pull/341",
+    });
+    expect(parsed.success).toBe(true);
+    expect(canonicalSubmission("https://git.owaspblt.org/BLT/pull/341")).toBeNull();
   });
 
   it("accepts a pull request URL without a tech stack", () => {

@@ -4,6 +4,7 @@ import { github as defaultGitHub } from "@/lib/github/service";
 import type { GitHubResult, ValidatedPullRequest } from "@/lib/github/types";
 import { db } from "@/lib/db";
 import { logError } from "@/lib/log";
+import { parseOtherPullRequest } from "@/lib/organisations/other-link";
 import { gsocOrganisationWhere, organisationAcceptsRepository } from "@/lib/student/program-organisations";
 import { getEnrolledProgram } from "@/lib/student/programs";
 import { canonicalSubmission, pullRequestAuthorMatches } from "@/lib/student/submission-schema";
@@ -54,6 +55,7 @@ const organisationFields = {
   repositoryUrl: true,
   umbrella: true,
   githubLinks: { select: { repositoryUrl: true } },
+  otherLinks: { select: { repositoryUrl: true } },
   projects: { select: { websiteUrl: true, repositoryUrl: true } },
 } as const;
 
@@ -106,9 +108,10 @@ async function inspectWeekPullRequest(
     return { ok: false, formError: "Link a GitHub username before submitting a pull request." };
   }
 
-  const canonical = canonicalSubmission(input.pullRequestUrl);
+  const githubCanonical = canonicalSubmission(input.pullRequestUrl);
+  const canonical = githubCanonical ?? parseOtherPullRequest(input.pullRequestUrl);
   if (!canonical) {
-    return fieldError("Enter a GitHub pull request URL, such as https://github.com/owner/repo/pull/1.");
+    return fieldError("Enter a pull request URL, such as https://github.com/owner/repo/pull/1.");
   }
 
   const existing = await db.pRSubmission.findUnique({
@@ -124,18 +127,20 @@ async function inspectWeekPullRequest(
     return fieldError(organisation.error);
   }
 
-  const validated = await pullRequests.validatePullRequestUrl(input.pullRequestUrl);
-  if (!validated.ok) {
-    if (validated.code === "invalid_url" || validated.code === "not_found") {
-      return fieldError(validated.message);
+  let raisedOn = input.today ?? sprintCalendarDay(new Date());
+  if (githubCanonical) {
+    const validated = await pullRequests.validatePullRequestUrl(input.pullRequestUrl);
+    if (!validated.ok) {
+      if (validated.code === "invalid_url" || validated.code === "not_found") {
+        return fieldError(validated.message);
+      }
+      return { ok: false, formError: validated.message };
     }
-    return { ok: false, formError: validated.message };
+    if (!pullRequestAuthorMatches(validated.data.pullRequest.authorLogin, githubUsername)) {
+      return fieldError("Submit a pull request opened by your linked GitHub account.");
+    }
+    raisedOn = sprintCalendarDay(new Date(validated.data.pullRequest.createdAt));
   }
-  if (!pullRequestAuthorMatches(validated.data.pullRequest.authorLogin, githubUsername)) {
-    return fieldError("Submit a pull request opened by your linked GitHub account.");
-  }
-
-  const raisedOn = sprintCalendarDay(new Date(validated.data.pullRequest.createdAt));
   const today = input.today ?? sprintCalendarDay(new Date());
   const dateError = weekAssignmentError({
     raisedOn,
@@ -180,7 +185,7 @@ export async function submitWeekAssignment(
     where: { programId: input.programId, student: { userId } },
     select: { id: true },
   });
-  const canonical = canonicalSubmission(checked.url);
+  const canonical = canonicalSubmission(checked.url) ?? parseOtherPullRequest(checked.url);
   if (!profile || !enrollment || !canonical) {
     return { ok: false, formError: "The pull request could not be submitted. Try again." };
   }

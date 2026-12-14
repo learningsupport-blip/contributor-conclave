@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { insertUser, removeFixtures } from "@/test/fixtures";
 import { approveOrganisation, approveOrganisations, createCustomOrganisation, createOrganisation, deleteCustomOrganisation, disapproveOrganisation, disapproveOrganisations, listOrganisations, listStoredOrganisations, setOrganisationGithubUrl, updateCustomOrganisation } from "@/lib/superadmin/organisations";
+import { parseOtherPullRequest } from "@/lib/organisations/other-link";
 import { organisationAcceptsRepository, repositoryMatchesOrganisation } from "@/lib/student/program-organisations";
 import { listLinkableOrganisations } from "@/lib/superadmin/programs";
 import { getStudentOpportunities, saveStudentInterests } from "@/lib/student/opportunities";
@@ -205,6 +206,53 @@ describe("organisations", () => {
       expect(closed.data.githubLinks).toEqual([]);
       expect(organisationAcceptsRepository("sub-two/project", closed.data)).toBe(false);
       expect(organisationAcceptsRepository("umbrella-org/site", closed.data)).toBe(true);
+    }
+  });
+
+  it("accepts a pull request under an other repository link saved on the organisation", async () => {
+    const created = await approveOrganisation(superadminId, {
+      name: "Organisation Other Host",
+      program: "GSOC",
+      websiteUrl: "https://owasp.example",
+      repositoryUrl: "https://github.com/owasp",
+      technologies: ["Javascript"],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+
+    const saved = await setOrganisationGithubUrl(superadminId, created.data.id, "https://github.com/owasp", {
+      umbrella: false,
+      githubLinks: [],
+      otherLinks: [" https://Git.OWASPBLT.org/BLT/ ", "https://github.com/owasp/blt"],
+    });
+    expect(saved.ok).toBe(false);
+
+    const accepted = await setOrganisationGithubUrl(superadminId, created.data.id, "https://github.com/owasp", {
+      umbrella: false,
+      githubLinks: [],
+      otherLinks: [" https://Git.OWASPBLT.org/BLT/ "],
+    });
+    expect(accepted.ok).toBe(true);
+    if (!accepted.ok) {
+      return;
+    }
+    expect(accepted.data.otherLinks.map((link) => link.repositoryUrl)).toEqual(["https://git.owaspblt.org/BLT"]);
+    const pull = parseOtherPullRequest("https://git.owaspblt.org/BLT/pull/341");
+    expect(pull?.repository).toBe("git.owaspblt.org/BLT");
+    expect(pull && organisationAcceptsRepository(pull.repository, accepted.data)).toBe(true);
+    expect(organisationAcceptsRepository("git.owaspblt.org/other", accepted.data)).toBe(false);
+
+    const kept = await setOrganisationGithubUrl(superadminId, created.data.id, "https://github.com/owasp", {
+      umbrella: true,
+      githubLinks: ["https://github.com/owasp-sub"],
+      otherLinks: ["https://git.owaspblt.org/BLT"],
+    });
+    expect(kept.ok && kept.data.umbrella).toBe(true);
+    if (kept.ok) {
+      expect(kept.data.otherLinks.map((link) => link.repositoryUrl)).toEqual(["https://git.owaspblt.org/BLT"]);
+      expect(organisationAcceptsRepository("owasp-sub/site", kept.data)).toBe(true);
     }
   });
 

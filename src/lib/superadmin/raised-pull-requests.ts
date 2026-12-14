@@ -1,6 +1,11 @@
 import { z } from "zod";
 
 import type { AdminError, AdminSuccess } from "@/lib/admin/access";
+import type { OrganisationChangeView } from "@/lib/student/organisation-change";
+import {
+  mentorOrganisationChangeSelect,
+  presentMentorOrganisationChanges,
+} from "@/lib/mentor/organisation-change-history";
 import { adminInvalid, requireSuperAdminActor } from "@/lib/superadmin/access";
 import { db } from "@/lib/db";
 import { logError } from "@/lib/log";
@@ -47,6 +52,7 @@ export type MentorPullRequestDetail = {
   githubUsername: string | null;
   organisations: MentorPullRequestOrganisation[];
   submissions: SuperadminRaisedPullRequest[];
+  organisationChanges: OrganisationChangeView[];
 };
 
 type PullRequestCheck = {
@@ -216,6 +222,7 @@ export async function getMentorPullRequestDetail(
           orderBy: { createdAt: "asc" },
           select: { organisation: { select: { id: true, name: true } } },
         },
+        organisationChanges: { orderBy: { changedAt: "desc" }, select: mentorOrganisationChangeSelect },
       },
     }),
     loadProgramMentorPullRequests(programId, pullRequests, mentorUserId),
@@ -252,6 +259,7 @@ export async function getMentorPullRequestDetail(
         label: organisationLabel(index),
       })),
       submissions,
+      organisationChanges: presentMentorOrganisationChanges(enrollment?.organisationChanges ?? []),
     },
   };
 }

@@ -1,3 +1,5 @@
+import type { OrganisationChangeView } from "@/lib/student/organisation-change";
+
 export const MENTOR_PROGRAM_ORGANISATION_COUNT = 3;
 
 export const mentorEnrollmentGuidelines = [
@@ -22,6 +24,7 @@ export type MentorProgramChoice = MentorProgramOffer & {
   organisationChangeRequested: boolean;
   selectedIds: string[];
   options: { id: string; name: string }[];
+  organisationChanges: OrganisationChangeView[];
 };
 
 export function organisationOptionsForSlot<T extends { id: string }>(options: T[], chosen: readonly string[], index: number): T[] {

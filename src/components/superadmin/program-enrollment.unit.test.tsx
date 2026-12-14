@@ -154,6 +154,7 @@ describe("mentor program requirement", () => {
               organisationChangeRequested: false,
               selectedIds: [],
               organisationNames: [],
+              organisationChanges: [],
               pods: [{ name: "POD 1", sprintName: "Foundation Sprint", weekNumber: 1 }],
             },
           ],

@@ -64,6 +64,8 @@ describe("organisation GitHub link", () => {
     expect((field as HTMLInputElement).value).toBe("https://github.com/openMF");
     expect(dialog?.textContent).toContain("Save");
     expect(dialog?.textContent).toContain("Umbrella organisation");
+    expect(dialog?.textContent).toContain("Other links");
+    expect(dialog?.textContent).toContain("Add other link");
 
     const umbrella = dialog?.querySelector("input[name='umbrella']");
     expect(umbrella).toBeInstanceOf(HTMLInputElement);

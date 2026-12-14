@@ -33,6 +33,7 @@ type EnrolledMentor = EnrollmentPerson & {
   organisationChangeRequested: boolean;
   selectedIds: string[];
   organisationNames: string[];
+  organisationChanges: OrganisationChangeView[];
   pods: { name: string; sprintName: string; weekNumber: number }[];
 };
 
@@ -206,6 +207,9 @@ function EnrolledMentorRow({
                     {organisationState.formError}
                   </p>
                 ) : null}
+                <p className="text-sm text-ink/70 dark:text-paper/70">
+                  Pull requests from an organisation you replace stay under Other organisation.
+                </p>
                 <SubmitButton pending={organisationPending} pendingLabel="Saving…">
                   Save
                 </SubmitButton>
@@ -216,6 +220,11 @@ function EnrolledMentorRow({
               </p>
             )
           ) : null}
+          <OrganisationChangeHistory
+            changes={person.organisationChanges}
+            labelId={`mentor-enrollment-org-changes-${person.userId}`}
+            subject="mentor"
+          />
         </>
       ) : null}
       {lockState?.formError ? (

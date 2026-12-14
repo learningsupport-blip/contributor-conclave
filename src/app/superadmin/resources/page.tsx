@@ -72,6 +72,7 @@ export default async function ResourceManagementPage({
             id: organisation.id,
             umbrella: organisation.umbrella,
             githubLinks: organisation.githubLinks,
+            otherLinks: organisation.otherLinks,
           }))}
         />
       ) : null}

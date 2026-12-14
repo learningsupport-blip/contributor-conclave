@@ -7,6 +7,7 @@ import { githubAccountFromRepositoryUrl } from "@/lib/github/active-projects";
 import { logError } from "@/lib/log";
 import { adminInvalid, type AdminError, type AdminSuccess } from "@/lib/admin/access";
 import { requireSuperAdminActor } from "@/lib/superadmin/access";
+import { otherLinksFromInput } from "@/lib/organisations/other-link";
 import { customOrganisationSchema, githubAccountUrlSchema, type OrganisationInput } from "@/lib/superadmin/organisation-validation";
 
 const UMBRELLA_LINK_LIMIT = 20;
@@ -20,6 +21,7 @@ export type OrganisationRecord = {
   repositoryUrlLocked: boolean;
   umbrella: boolean;
   githubLinks: { repositoryUrl: string }[];
+  otherLinks: { repositoryUrl: string }[];
   technologies: string[];
   approved: boolean;
   custom: boolean;
@@ -34,6 +36,7 @@ const organisationSelect = {
   repositoryUrlLocked: true,
   umbrella: true,
   githubLinks: { select: { repositoryUrl: true }, orderBy: { createdAt: "asc" as const } },
+  otherLinks: { select: { repositoryUrl: true }, orderBy: { createdAt: "asc" as const } },
   technologies: true,
   approved: true,
   custom: true,
@@ -278,7 +281,7 @@ export async function setOrganisationGithubUrl(
   actorId: string,
   id: string,
   repositoryUrl: string,
-  umbrellaInput: { umbrella: boolean; githubLinks: string[] } = { umbrella: false, githubLinks: [] },
+  umbrellaInput: { umbrella: boolean; githubLinks: string[]; otherLinks?: string[] } = { umbrella: false, githubLinks: [] },
 ): Promise<AdminSuccess<OrganisationRecord> | AdminError> {
   const actor = await requireSuperAdminActor(actorId, "resources");
   if (!actor.ok) {
@@ -294,6 +297,12 @@ export async function setOrganisationGithubUrl(
   if (!accounts.ok) {
     return adminInvalid("Enter a GitHub organisation link, such as https://github.com/owner.", {
       githubLink: accounts.messages,
+    });
+  }
+  const others = otherLinksFromInput(umbrellaInput.otherLinks ?? []);
+  if (!others.ok) {
+    return adminInvalid("Enter an https repository link, such as https://git.example.org/BLT.", {
+      otherLink: others.messages,
     });
   }
   if (!z.uuid().safeParse(id).success) {
@@ -315,6 +324,18 @@ export async function setOrganisationGithubUrl(
         },
       });
       await tx.organisationGithubLink.deleteMany({ where: { organisationId: current.id } });
+      await tx.organisationOtherLink.deleteMany({ where: { organisationId: current.id } });
+      if (others.urls.length > 0) {
+        const createdAt = Date.now();
+        await tx.organisationOtherLink.createMany({
+          data: others.urls.map((url, index) => ({
+            id: randomUUID(),
+            organisationId: current.id,
+            repositoryUrl: url,
+            createdAt: new Date(createdAt + index),
+          })),
+        });
+      }
       if (accounts.urls.length > 0) {
         const createdAt = Date.now();
         await tx.organisationGithubLink.createMany({

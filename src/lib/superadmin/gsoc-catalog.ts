@@ -343,6 +343,7 @@ export type ResourceCatalogItem = GsocCatalogItem & {
   id: string | null;
   umbrella: boolean;
   githubLinks: string[];
+  otherLinks: string[];
 };
 
 type StoredResource = {
@@ -354,6 +355,7 @@ type StoredResource = {
   repositoryUrlLocked?: boolean;
   umbrella?: boolean;
   githubLinks?: { repositoryUrl: string }[];
+  otherLinks?: { repositoryUrl: string }[];
 };
 
 function savedCodeRepositoryUrl(
@@ -371,6 +373,10 @@ function savedCodeRepositoryUrl(
 
 function storedGithubLinks(organisation: StoredResource | undefined): string[] {
   return organisation?.githubLinks?.map((link) => link.repositoryUrl) ?? [];
+}
+
+function storedOtherLinks(organisation: StoredResource | undefined): string[] {
+  return organisation?.otherLinks?.map((link) => link.repositoryUrl) ?? [];
 }
 
 export function resourceCatalog(catalog: GsocCatalogItem[], stored: StoredResource[]): ResourceCatalogItem[] {
@@ -396,6 +402,7 @@ export function resourceCatalog(catalog: GsocCatalogItem[], stored: StoredResour
     sourceTechnologies: [],
     umbrella: organisation.umbrella ?? false,
     githubLinks: storedGithubLinks(organisation),
+    otherLinks: storedOtherLinks(organisation),
   }));
   const listed = catalog.flatMap((organisation): ResourceCatalogItem[] => {
     if (customNames.has(organisation.name.toLowerCase())) {
@@ -409,6 +416,7 @@ export function resourceCatalog(catalog: GsocCatalogItem[], stored: StoredResour
         codeRepositoryUrl: savedCodeRepositoryUrl(saved, organisation.codeRepositoryUrl),
         umbrella: saved?.umbrella ?? false,
         githubLinks: storedGithubLinks(saved),
+        otherLinks: storedOtherLinks(saved),
       },
     ];
   });

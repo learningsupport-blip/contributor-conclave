@@ -15,6 +15,7 @@ export type OrganisationChangeView = {
   secondaryChanged: boolean;
   nextPrimaryName: string;
   nextSecondaryName: string;
+  nextSummary?: string;
   pullRequests: OrganisationChangePullRequestView[];
 };
 

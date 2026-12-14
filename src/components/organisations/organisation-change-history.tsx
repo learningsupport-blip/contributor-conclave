@@ -4,10 +4,12 @@ export function OrganisationChangeHistory({
   changes,
   labelId,
   hideWhenEmpty = false,
+  subject = "student",
 }: {
   changes: OrganisationChangeView[];
   labelId: string;
   hideWhenEmpty?: boolean;
+  subject?: "student" | "mentor";
 }) {
   if (hideWhenEmpty && changes.length === 0) {
     return null;
@@ -22,15 +24,19 @@ export function OrganisationChangeHistory({
           : ""}
       </h3>
       {changes.length === 0 ? (
-        <p className="text-sm text-ink/70 dark:text-paper/70">No organisation has been replaced for this student.</p>
+        <p className="text-sm text-ink/70 dark:text-paper/70">No organisation has been replaced for this {subject}.</p>
       ) : (
         <ol className="flex flex-col gap-3">
           {changes.map((change) => (
             <li key={change.id} className="border border-ink/15 p-3 dark:border-paper/20">
               <p className="text-sm font-medium">{change.changedAt}</p>
               <p className="mt-1 text-sm text-ink/70 dark:text-paper/70">
-                Previous {change.removedNames.join(", ")}. Primary is now {change.nextPrimaryName}. Secondary is now{" "}
-                {change.nextSecondaryName}.
+                Previous {change.removedNames.join(", ")}.{" "}
+                {change.nextSummary ?? (
+                  <>
+                    Primary is now {change.nextPrimaryName}. Secondary is now {change.nextSecondaryName}.
+                  </>
+                )}
               </p>
               {change.pullRequests.length === 0 ? (
                 <p className="mt-2 text-sm text-ink/70 dark:text-paper/70">No pull requests moved to Other organisation.</p>

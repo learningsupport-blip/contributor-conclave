@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 
 import { OrganisationChoice, PullRequestProfileColumn, type PullRequestProfileSummary } from "@/components/superadmin/pull-request-detail-chrome";
 import { RaisedPullRequestTable } from "@/components/superadmin/raised-pull-request-table";
-import { distinctOrganisationCount } from "@/lib/student/organisation-change";
+import { distinctOrganisationCount, movedOrganisationCount } from "@/lib/student/organisation-change";
 import type { MentorPullRequestDetail, MentorPullRequestOrganisation } from "@/lib/superadmin/raised-pull-requests";
 
 const panel = "border border-ink/15 bg-white/40 p-4 sm:p-5 dark:border-paper/20 dark:bg-paper/[0.04]";
@@ -23,16 +23,27 @@ export function MentorPullRequestDetailBoard({
   const primary = detail.organisations[0] ?? null;
   const secondary = detail.organisations[1] ?? null;
   const extras = detail.organisations.slice(2);
+  const archived = new Set(detail.organisationChanges.flatMap((change) => change.pullRequests.map((row) => row.url)));
+  const changed = detail.organisationChanges.length;
   const [selectedRole, setSelectedRole] = useState<"PRIMARY" | "SECONDARY" | "OTHER">(
     primary ? "PRIMARY" : secondary ? "SECONDARY" : "OTHER",
   );
   const selected = selectedRole === "PRIMARY" ? primary : selectedRole === "SECONDARY" ? secondary : null;
-  const otherSubmissions = detail.submissions.filter((row) => !matchesOrganisation(row.organisationId, primary) && !matchesOrganisation(row.organisationId, secondary));
+  const otherSubmissions = detail.submissions.filter(
+    (row) => archived.has(row.url) || (!matchesOrganisation(row.organisationId, primary) && !matchesOrganisation(row.organisationId, secondary)),
+  );
+  const otherNames = [
+    ...detail.organisationChanges.flatMap((change) => change.pullRequests.map((row) => row.organisationName)),
+    ...otherSubmissions.filter((row) => extras.some((organisation) => organisation.id === row.organisationId)).map((row) => row.organisationName),
+  ];
+  const otherTotal = distinctOrganisationCount(otherNames);
+  const moved = movedOrganisationCount(detail.organisationChanges);
+  const otherName = otherTotal === 1 ? otherNames.find((name) => name.trim().length > 0) ?? "Other organisation" : "Other organisation";
   const filtered =
     selectedRole === "OTHER"
       ? otherSubmissions
       : selected
-        ? detail.submissions.filter((row) => row.organisationId === selected.id)
+        ? detail.submissions.filter((row) => row.organisationId === selected.id && !archived.has(row.url))
         : [];
 
   return (
@@ -44,7 +55,7 @@ export function MentorPullRequestDetailBoard({
             <OrganisationChoice
               label="Primary organisation"
               name={primary?.name ?? "Not selected"}
-              changed={0}
+              changed={changed}
               disabled={!primary}
               selected={selectedRole === "PRIMARY"}
               onSelect={() => setSelectedRole("PRIMARY")}
@@ -52,15 +63,15 @@ export function MentorPullRequestDetailBoard({
             <OrganisationChoice
               label="Secondary organisation"
               name={secondary?.name ?? "Not selected"}
-              changed={0}
+              changed={changed}
               disabled={!secondary}
               selected={selectedRole === "SECONDARY"}
               onSelect={() => setSelectedRole("SECONDARY")}
             />
             <OrganisationChoice
               label="Other organisation"
-              name={extras.length === 1 ? extras[0].name : "Other organisation"}
-              note={`total:${distinctOrganisationCount(otherSubmissions.map((row) => row.organisationName))}`}
+              name={moved === 0 && extras.length === 1 ? extras[0].name : otherName}
+              note={`total:${otherTotal}`}
               selected={selectedRole === "OTHER"}
               onSelect={() => setSelectedRole("OTHER")}
             />

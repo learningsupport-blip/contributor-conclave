@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { pullRequestMatchesOrganisation } from "@/lib/mentor/organisation-pull-request";
+import { repositoryMatchesOtherLink } from "@/lib/organisations/other-link";
 
 export const gsocOrganisationWhere = { approved: true, program: { equals: "GSOC", mode: "insensitive" as const } };
 
@@ -28,6 +29,7 @@ export function repositoryMatchesOrganisation(repository: string, organisation: 
 type AcceptedOrganisation = OrganisationTarget & {
   umbrella?: boolean;
   githubLinks?: { repositoryUrl: string }[];
+  otherLinks?: { repositoryUrl: string }[];
   projects?: { websiteUrl: string; repositoryUrl: string }[];
 };
 
@@ -44,6 +46,11 @@ export const organisationAcceptsRepository = (repository: string, organisation: 
         repositoryUrl: project.repositoryUrl,
       }),
     )
+  ) {
+    return true;
+  }
+  if (
+    organisation.otherLinks?.some((link) => repositoryMatchesOtherLink(repository, link.repositoryUrl))
   ) {
     return true;
   }
@@ -109,6 +116,7 @@ export async function submissionOrganisationError(userId: string, repository: st
               repositoryUrl: true,
               umbrella: true,
               githubLinks: { select: { repositoryUrl: true } },
+              otherLinks: { select: { repositoryUrl: true } },
               projects: { select: { websiteUrl: true, repositoryUrl: true } },
             },
           },
@@ -136,4 +144,22 @@ export async function submissionOrganisationError(userId: string, repository: st
     return "Submit a pull request to your primary organisation.";
   }
   return null;
+}
+
+/** A non-GitHub pull request is accepted only when a chosen organisation saved that repository link. */
+export async function otherLinkSubmissionAllowed(userId: string, repository: string): Promise<boolean> {
+  const enrollments = await db.programEnrollment.findMany({
+    where: { student: { userId }, program: { active: true } },
+    select: {
+      organisations: {
+        where: { role: "PRIMARY", organisation: gsocOrganisationWhere },
+        select: { organisation: { select: { otherLinks: { select: { repositoryUrl: true } } } } },
+      },
+    },
+  });
+  return enrollments.some((enrollment) =>
+    enrollment.organisations.some((choice) =>
+      choice.organisation.otherLinks.some((link) => repositoryMatchesOtherLink(repository, link.repositoryUrl)),
+    ),
+  );
 }

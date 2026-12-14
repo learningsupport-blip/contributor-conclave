@@ -175,6 +175,7 @@ model User {
   programPods     ProgramPod[]     @relation("ProgramPodCreatedBy")
   sprintGrants    SprintProgressGrant[] @relation("SprintGrantGrantedBy")
   studentOrganisationChanges StudentOrganisationChange[] @relation("StudentOrganisationChangedBy")
+  mentorOrganisationChanges MentorOrganisationChange[] @relation("MentorOrganisationChangedBy")
   applicationRoleId String?          @map("application_role_id") @db.Uuid
   applicationRole   ApplicationRole? @relation(fields: [applicationRoleId], references: [id], onDelete: SetNull)
   applicationRolesCreated ApplicationRole[] @relation("ApplicationRoleCreatedBy")
@@ -514,6 +515,7 @@ model Organisation {
 
   createdBy User @relation(fields: [createdById], references: [id], onDelete: Restrict)
   githubLinks OrganisationGithubLink[]
+  otherLinks OrganisationOtherLink[]
   projects  Project[]
   mentorAssignments MentorOrganisation[]
   raisedPullRequests MentorRaisedPullRequest[]
@@ -527,6 +529,8 @@ model Organisation {
   nextPrimaryChanges StudentOrganisationChange[] @relation("NextPrimaryOrganisation")
   nextSecondaryChanges StudentOrganisationChange[] @relation("NextSecondaryOrganisation")
   organisationChangePullRequests StudentOrganisationChangePullRequest[]
+  mentorOrganisationChanges MentorOrganisationChangeOrganisation[]
+  mentorOrganisationChangePullRequests MentorOrganisationChangePullRequest[]
   sprintAssignments SprintAssignment[]
 
   @@index([createdById])
@@ -547,6 +551,20 @@ model OrganisationGithubLink {
   @@unique([organisationId, repositoryUrl])
   @@index([organisationId])
   @@map("organisation_github_links")
+}
+
+/// A non-GitHub repository address whose pull requests this organisation accepts.
+model OrganisationOtherLink {
+  id             String   @id @default(uuid()) @db.Uuid
+  organisationId String   @map("organisation_id") @db.Uuid
+  repositoryUrl  String   @map("repository_url")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organisation Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+
+  @@unique([organisationId, repositoryUrl])
+  @@index([organisationId])
+  @@map("organisation_other_links")
 }
 
 /// An approved organisation given to one mentor by a super admin.
@@ -600,6 +618,7 @@ model MentorRaisedPullRequest {
   mentor       MentorProfile @relation(fields: [mentorId], references: [id], onDelete: Cascade)
   organisation Organisation  @relation(fields: [organisationId], references: [id], onDelete: Restrict)
   scoredBy     User?         @relation("RaisedPullRequestScoredBy", fields: [scoredById], references: [id], onDelete: SetNull)
+  organisationChangePullRequests MentorOrganisationChangePullRequest[]
 
   @@index([mentorId, createdAt])
   @@index([organisationId])
@@ -837,6 +856,7 @@ model MentorProgramEnrollment {
   mentor        MentorProfile                @relation(fields: [mentorId], references: [id], onDelete: Cascade)
   program       Program                      @relation(fields: [programId], references: [id], onDelete: Cascade)
   organisations MentorProgramOrganisation[]
+  organisationChanges MentorOrganisationChange[]
 
   @@unique([mentorId, programId])
   @@index([programId])
@@ -855,6 +875,61 @@ model MentorProgramOrganisation {
   @@id([enrollmentId, organisationId])
   @@index([organisationId])
   @@map("mentor_program_organisations")
+}
+
+/// One replacement of the organisations a mentor holds in a program.
+model MentorOrganisationChange {
+  id           String   @id @default(uuid()) @db.Uuid
+  enrollmentId String   @map("enrollment_id") @db.Uuid
+  changedById  String   @map("changed_by_id") @db.Uuid
+  changedAt    DateTime @default(now()) @map("changed_at")
+
+  enrollment    MentorProgramEnrollment               @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  changedBy     User                                  @relation("MentorOrganisationChangedBy", fields: [changedById], references: [id], onDelete: Restrict)
+  organisations MentorOrganisationChangeOrganisation[]
+  pullRequests  MentorOrganisationChangePullRequest[]
+
+  @@index([enrollmentId, changedAt])
+  @@index([changedById])
+  @@map("mentor_organisation_changes")
+}
+
+/// An organisation that left the mentor's set, or one that replaced it.
+model MentorOrganisationChangeOrganisation {
+  changeId       String  @map("change_id") @db.Uuid
+  organisationId String  @map("organisation_id") @db.Uuid
+  removed        Boolean
+
+  change       MentorOrganisationChange @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  organisation Organisation             @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+
+  @@id([changeId, organisationId])
+  @@index([organisationId])
+  @@map("mentor_organisation_change_organisations")
+}
+
+/// Pull requests that belonged to an organisation the mentor no longer holds.
+model MentorOrganisationChangePullRequest {
+  id                  String   @id @default(uuid()) @db.Uuid
+  changeId            String   @map("change_id") @db.Uuid
+  organisationId      String   @map("organisation_id") @db.Uuid
+  githubPrUrl         String   @map("github_pr_url")
+  repository          String
+  status              String
+  raisedPullRequestId String?  @map("raised_pull_request_id") @db.Uuid
+  prepSubmissionId    String?  @map("prep_submission_id") @db.Uuid
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  change            MentorOrganisationChange @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  organisation      Organisation             @relation(fields: [organisationId], references: [id], onDelete: Restrict)
+  raisedPullRequest MentorRaisedPullRequest? @relation(fields: [raisedPullRequestId], references: [id], onDelete: SetNull)
+  prepSubmission    PrepSubmission?          @relation(fields: [prepSubmissionId], references: [id], onDelete: SetNull)
+
+  @@index([changeId])
+  @@index([organisationId])
+  @@index([raisedPullRequestId])
+  @@index([prepSubmissionId])
+  @@map("mentor_organisation_change_pull_requests")
 }
 
 /// Organisations a student chose for an enrollment. At most two are accepted.
@@ -952,6 +1027,7 @@ model PrepSubmission {
   mentor       MentorProfile?  @relation(fields: [mentorId], references: [id], onDelete: Cascade)
   scoredBy     User?           @relation("PrepSubmissionScoredBy", fields: [scoredById], references: [id], onDelete: SetNull)
   organisationChangePullRequests StudentOrganisationChangePullRequest[]
+  mentorOrganisationChangePullRequests MentorOrganisationChangePullRequest[]
 
   @@index([programId, studentId])
   @@index([programId, mentorId])

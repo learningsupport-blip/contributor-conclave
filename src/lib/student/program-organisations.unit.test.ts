@@ -34,4 +34,16 @@ describe("linked organisation pull requests", () => {
     expect(organisationAcceptsRepository("other/site", organisation)).toBe(false);
     expect(organisationAcceptsRepository("fineract/fineract", { ...organisation, umbrella: false })).toBe(false);
   });
+
+  it("accepts a pull request under an other repository link", () => {
+    const organisation = {
+      name: "OWASP",
+      websiteUrl: "https://owasp.org",
+      repositoryUrl: "https://github.com/OWASP",
+      otherLinks: [{ repositoryUrl: "https://git.owaspblt.org/BLT" }],
+    };
+    expect(organisationAcceptsRepository("git.owaspblt.org/BLT", organisation)).toBe(true);
+    expect(organisationAcceptsRepository("git.owaspblt.org/BLT/frontend", organisation)).toBe(true);
+    expect(organisationAcceptsRepository("git.owaspblt.org/other", organisation)).toBe(false);
+  });
 });

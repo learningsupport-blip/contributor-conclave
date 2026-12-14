@@ -10,6 +10,10 @@ import { requireSuperAdminActor } from "@/lib/superadmin/access";
 import type { OrganisationChangeView } from "@/lib/student/organisation-change";
 import { enrollmentClosedMessage } from "@/lib/superadmin/program-schedule";
 import {
+  mentorOrganisationChangeSelect,
+  presentMentorOrganisationChanges,
+} from "@/lib/mentor/organisation-change-history";
+import {
   archiveReplacedStudentOrganisations,
   organisationChangeSelect,
   presentOrganisationChanges,
@@ -26,6 +30,7 @@ export type EnrolledMentor = EnrollmentPerson & {
   organisationChangeRequested: boolean;
   selectedIds: string[];
   organisationNames: string[];
+  organisationChanges: OrganisationChangeView[];
   pods: { name: string; sprintName: string; weekNumber: number }[];
 };
 
@@ -125,6 +130,7 @@ export async function getProgramEnrollment(
           orderBy: { createdAt: "asc" },
           select: { organisationId: true, organisation: { select: { name: true } } },
         },
+        organisationChanges: { orderBy: { changedAt: "desc" }, select: mentorOrganisationChangeSelect },
         mentor: {
           select: {
             user: { select: { id: true, firstName: true, lastName: true, email: true } },
@@ -195,6 +201,7 @@ export async function getProgramEnrollment(
           organisationChangeRequested: enrollment.organisationChangeRequested,
           selectedIds: enrollment.organisations.map((choice) => choice.organisationId),
           organisationNames: enrollment.organisations.map((choice) => choice.organisation.name),
+          organisationChanges: presentMentorOrganisationChanges(enrollment.organisationChanges),
           pods: enrollment.mentor.pods.map((pod) => ({
             name: pod.name,
             sprintName: pod.month.sprintName,

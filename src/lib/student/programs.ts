@@ -133,6 +133,7 @@ type OrganisationTarget = {
   repositoryUrl: string;
   umbrella?: boolean;
   githubLinks?: { repositoryUrl: string }[];
+  otherLinks?: { repositoryUrl: string }[];
   projects: { websiteUrl: string; repositoryUrl: string }[];
 };
 
@@ -143,6 +144,7 @@ const organisationSelect = {
   repositoryUrl: true,
   umbrella: true,
   githubLinks: { select: { repositoryUrl: true } },
+  otherLinks: { select: { repositoryUrl: true } },
   projects: { select: { websiteUrl: true, repositoryUrl: true } },
 } as const;
 
@@ -164,6 +166,7 @@ function matchesOrganisation(
     repositoryUrl: string;
     umbrella?: boolean;
     githubLinks?: { repositoryUrl: string }[];
+    otherLinks?: { repositoryUrl: string }[];
     projects: { websiteUrl: string; repositoryUrl: string }[];
   },
 ): boolean {

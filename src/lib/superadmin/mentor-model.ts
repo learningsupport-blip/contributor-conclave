@@ -1,3 +1,5 @@
+import type { OrganisationChangeView } from "@/lib/student/organisation-change";
+
 export type ManagedMentorOrganisation = {
   id: string;
   name: string;
@@ -27,5 +29,6 @@ export type ManagedMentor = {
     selectedIds: string[];
     organisations: { id: string; name: string }[];
     options: { id: string; name: string }[];
+    organisationChanges: OrganisationChangeView[];
   }[];
 };

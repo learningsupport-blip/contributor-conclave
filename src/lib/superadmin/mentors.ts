@@ -2,6 +2,7 @@ import "server-only";
 
 import { db } from "@/lib/db";
 import { parseUuid } from "@/lib/mentor/access";
+import { mentorOrganisationChangeSelect, presentMentorOrganisationChanges } from "@/lib/mentor/organisation-change-history";
 import { adminInvalid } from "@/lib/superadmin/access";
 import { requireSuperAdminActor } from "@/lib/superadmin/access";
 import { setManagedAccountActive } from "@/lib/superadmin/users";
@@ -40,6 +41,7 @@ const mentorSelect = {
             orderBy: { createdAt: "asc" },
             select: { organisation: { select: { id: true, name: true } } },
           },
+          organisationChanges: { orderBy: { changedAt: "desc" }, select: mentorOrganisationChangeSelect },
           program: {
             select: {
               id: true,
@@ -76,6 +78,7 @@ function presentMentor(user: {
       organisationsUnlocked: boolean;
       organisationChangeRequested: boolean;
       organisations: { organisation: { id: string; name: string } }[];
+      organisationChanges: Parameters<typeof presentMentorOrganisationChanges>[0];
       program: {
         id: string;
         name: string;
@@ -110,6 +113,7 @@ function presentMentor(user: {
       selectedIds: enrollment.organisations.map((organisation) => organisation.organisation.id),
       organisations: enrollment.organisations.map((organisation) => organisation.organisation),
       options: enrollment.program.organisations.map((link) => link.organisation),
+      organisationChanges: presentMentorOrganisationChanges(enrollment.organisationChanges),
     })),
     active: user.deactivatedAt === null,
     registeredAt: user.createdAt.toISOString(),

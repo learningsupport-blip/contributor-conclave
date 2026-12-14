@@ -61,6 +61,7 @@ export type GsocOrganisationRow = {
   id?: string | null;
   umbrella?: boolean;
   githubLinks?: string[];
+  otherLinks?: string[];
 };
 
 const dialogClass =
@@ -282,12 +283,13 @@ function OrganisationCard({ organisation }: { organisation: GsocOrganisationRow 
         <OrganisationMark organisation={organisation} />
         <div className="absolute top-2 right-2">
           <OrganisationGithubLink
-            key={`${organisation.id ?? organisation.name}:${organisation.codeRepositoryUrl}:${organisation.umbrella ? "umbrella" : "single"}:${(organisation.githubLinks ?? []).join("|")}`}
+            key={`${organisation.id ?? organisation.name}:${organisation.codeRepositoryUrl}:${organisation.umbrella ? "umbrella" : "single"}:${(organisation.githubLinks ?? []).join("|")}:${(organisation.otherLinks ?? []).join("|")}`}
             id={organisation.id}
             name={organisation.name}
             repositoryUrl={organisation.codeRepositoryUrl}
             umbrella={organisation.umbrella ?? false}
             githubLinks={organisation.githubLinks ?? []}
+            otherLinks={organisation.otherLinks ?? []}
           />
         </div>
       </div>

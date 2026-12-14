@@ -7,6 +7,7 @@ import { github as defaultGitHub } from "@/lib/github/service";
 import type { GitHubResult, ValidatedPullRequest } from "@/lib/github/types";
 import { logError } from "@/lib/log";
 import { requireMentorActor } from "@/lib/mentor/access";
+import { parseOtherPullRequest } from "@/lib/organisations/other-link";
 import { organisationAcceptsRepository } from "@/lib/student/program-organisations";
 import { canonicalSubmission, pullRequestAuthorMatches } from "@/lib/student/submission-schema";
 import { sprintCalendarDay } from "@/lib/student/week-assignment";
@@ -56,6 +57,7 @@ const organisationSelect = {
   repositoryUrl: true,
   umbrella: true,
   githubLinks: { select: { repositoryUrl: true } },
+  otherLinks: { select: { repositoryUrl: true } },
   projects: { select: { websiteUrl: true, repositoryUrl: true } },
 } as const;
 
@@ -244,9 +246,10 @@ export async function submitPrepPullRequest(
     return { ok: false, fieldErrors: { organisationId: ["Choose an organisation linked to this program."] } };
   }
 
-  const canonical = canonicalSubmission(input.pullRequestUrl);
+  const githubCanonical = canonicalSubmission(input.pullRequestUrl);
+  const canonical = githubCanonical ?? parseOtherPullRequest(input.pullRequestUrl);
   if (!canonical) {
-    return fieldError("Enter a GitHub pull request URL, such as https://github.com/owner/repo/pull/1.");
+    return fieldError("Enter a pull request URL, such as https://github.com/owner/repo/pull/1.");
   }
 
   const allowed = organisationAcceptsRepository(canonical.repository, organisation);
@@ -259,18 +262,20 @@ export async function submitPrepPullRequest(
     return fieldError("This pull request has already been submitted.");
   }
 
-  const validated = await pullRequests.validatePullRequestUrl(input.pullRequestUrl);
-  if (!validated.ok) {
-    if (validated.code === "invalid_url" || validated.code === "not_found") {
-      return fieldError(validated.message);
+  let raisedOn = sprintCalendarDay(new Date());
+  if (githubCanonical) {
+    const validated = await pullRequests.validatePullRequestUrl(input.pullRequestUrl);
+    if (!validated.ok) {
+      if (validated.code === "invalid_url" || validated.code === "not_found") {
+        return fieldError(validated.message);
+      }
+      return { ok: false, formError: validated.message };
     }
-    return { ok: false, formError: validated.message };
+    if (!pullRequestAuthorMatches(validated.data.pullRequest.authorLogin, person.githubUsername)) {
+      return fieldError("Submit a pull request opened by your linked GitHub account.");
+    }
+    raisedOn = sprintCalendarDay(new Date(validated.data.pullRequest.createdAt));
   }
-  if (!pullRequestAuthorMatches(validated.data.pullRequest.authorLogin, person.githubUsername)) {
-    return fieldError("Submit a pull request opened by your linked GitHub account.");
-  }
-
-  const raisedOn = sprintCalendarDay(new Date(validated.data.pullRequest.createdAt));
   const window = prepWindow(program.startsOn);
   if (!prepRaisedInWindow(raisedOn, window)) {
     return fieldError(`Submit a pull request raised on or before ${window.rangeLabel.replace("Till ", "")}.`);

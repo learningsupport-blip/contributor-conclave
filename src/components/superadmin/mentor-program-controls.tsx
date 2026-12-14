@@ -6,6 +6,7 @@ import { setMentorOrganisationsUnlockedAction, setMentorProgramOrganisationsActi
 import type { OrganisationFormState } from "@/app/actions/superadmin";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { MentorOrganisationFields } from "@/components/mentor/organisation-fields";
+import { OrganisationChangeHistory } from "@/components/organisations/organisation-change-history";
 import type { ManagedMentor } from "@/lib/superadmin/mentor-model";
 
 export function MentorProgramControls({
@@ -75,7 +76,7 @@ function ProgramChoices({
           </ul>
         )}
       </div>
-      {program.choosesOrganisations ? (
+      {program.choosesOrganisations && (program.organisationsUnlocked || program.organisationChangeRequested) ? (
         <form action={action} className="flex flex-col gap-3">
           <input type="hidden" name="mentorUserId" value={mentorUserId} />
           <input type="hidden" name="programId" value={program.programId} />
@@ -93,12 +94,22 @@ function ProgramChoices({
               {state.formError}
             </p>
           ) : null}
+          <p className="text-sm text-ink/70 dark:text-paper/70">
+            Pull requests from an organisation you replace stay under Other organisation.
+          </p>
           <div>
             <SubmitButton pending={pending} pendingLabel="Saving…">
               Save organisations
             </SubmitButton>
           </div>
         </form>
+      ) : null}
+      {program.choosesOrganisations ? (
+        <OrganisationChangeHistory
+          changes={program.organisationChanges}
+          labelId={`mentor-program-org-changes-${program.programId}`}
+          subject="mentor"
+        />
       ) : null}
     </section>
   );

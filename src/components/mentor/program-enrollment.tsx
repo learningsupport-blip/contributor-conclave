@@ -7,8 +7,10 @@ import { enrollMentorInProgramAction, requestMentorOrganisationChangeAction, sav
 import type { OrganisationFormState } from "@/app/actions/superadmin";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { MentorOrganisationFields } from "@/components/mentor/organisation-fields";
+import { OrganisationChangeHistory } from "@/components/organisations/organisation-change-history";
 import { buttonCorners, focusRing } from "@/components/ui/styles";
 import { mentorEnrollmentGuidelines, type MentorProgramChoice, type MentorProgramOffer } from "@/lib/mentor/program-enrollment-shared";
+import { movedOrganisationCount } from "@/lib/student/organisation-change";
 
 function programAreas(programId: string) {
   return [
@@ -201,6 +203,18 @@ function ProgramCard({ program }: { program: MentorProgramChoice }) {
             )}
           </div>
         )
+      ) : null}
+      {movedOrganisationCount(program.organisationChanges) > 0 ? (
+        <div className="mt-4 border-2 border-ink p-4 dark:border-paper">
+          <p className="text-sm font-medium">Other organisation</p>
+          <div className="mt-3">
+            <OrganisationChangeHistory
+              changes={program.organisationChanges.filter((change) => change.pullRequests.length > 0)}
+              labelId={`mentor-org-changes-${program.id}`}
+              subject="mentor"
+            />
+          </div>
+        </div>
       ) : null}
     </article>
   );

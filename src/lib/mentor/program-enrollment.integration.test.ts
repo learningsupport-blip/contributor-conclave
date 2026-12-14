@@ -179,4 +179,91 @@ describe("mentor program enrollment", () => {
     expect(fulfilled?.organisations.map((organisation) => organisation.organisationId).sort()).toEqual([...nextChoice].sort());
     expect((await setEnrolledMentorOrganisations(superadminId, programId, mentorUserId, approvedIds)).ok).toBe(false);
   });
+
+  it("moves pull requests from a replaced organisation into Other and only counts an empty replacement", async () => {
+    const [kept, replaced, next] = approvedIds;
+    expect(kept && replaced && next).toBeTruthy();
+    if (!kept || !replaced || !next) {
+      return;
+    }
+    const another = await db.organisation.create({
+      data: {
+        name: `Mentor change ${randomUUID()}`,
+        program: "GSOC",
+        websiteUrl: "https://mentor-change.example",
+        repositoryUrl: "https://github.com/example/mentor-change",
+        technologies: ["TypeScript"],
+        approved: true,
+        createdById: superadminId,
+      },
+      select: { id: true },
+    });
+    const program = await db.program.create({
+      data: {
+        name: `Mentor change ${randomUUID()}`,
+        startsOn: new Date("2026-12-01"),
+        endsOn: new Date("2027-04-30"),
+        createdById: superadminId,
+        active: true,
+        mentorChoosesOrganisations: true,
+        mentorOrganisationCount: 2,
+        organisations: {
+          create: [kept, replaced, next, another.id].map((organisationId) => ({ organisationId })),
+        },
+      },
+      select: { id: true },
+    });
+    expect((await enrollMentorInProgram(mentorUserId, program.id, [kept, replaced], true)).ok).toBe(true);
+    const profile = await db.mentorProfile.findUnique({
+      where: { userId: mentorUserId },
+      select: { id: true },
+    });
+    expect(profile?.id).toBeTruthy();
+    if (!profile) {
+      return;
+    }
+    const url = `https://github.com/mentor-org-change/site/pull/${randomUUID()}`;
+    await db.prepSubmission.create({
+      data: {
+        programId: program.id,
+        organisationId: replaced,
+        mentorId: profile.id,
+        githubPrUrl: url,
+        repository: "mentor-org-change/site",
+        raisedOn: new Date("2026-11-10T00:00:00.000Z"),
+      },
+    });
+
+    expect((await setMentorProgramOrganisations(superadminId, mentorUserId, program.id, [kept, next])).ok).toBe(false);
+    expect((await setEnrolledMentorOrganisations(superadminId, program.id, mentorUserId, [kept, next])).ok).toBe(false);
+    expect((await requestMentorOrganisationChange(mentorUserId, program.id)).ok).toBe(true);
+    expect((await setEnrolledMentorOrganisations(superadminId, program.id, mentorUserId, [kept, next])).ok).toBe(true);
+
+    const moved = await db.mentorOrganisationChange.findMany({
+      where: { enrollment: { programId: program.id } },
+      orderBy: { changedAt: "asc" },
+      select: {
+        organisations: { select: { organisationId: true, removed: true } },
+        pullRequests: { select: { githubPrUrl: true, organisationId: true } },
+      },
+    });
+    expect(moved).toHaveLength(1);
+    expect(moved[0]?.organisations.some((row) => row.removed && row.organisationId === replaced)).toBe(true);
+    expect(moved[0]?.pullRequests).toEqual([{ githubPrUrl: url, organisationId: replaced }]);
+
+    expect((await requestMentorOrganisationChange(mentorUserId, program.id)).ok).toBe(true);
+    expect((await setEnrolledMentorOrganisations(superadminId, program.id, mentorUserId, [kept, another.id])).ok).toBe(true);
+    const counted = await db.mentorOrganisationChange.findMany({
+      where: { enrollment: { programId: program.id } },
+      orderBy: { changedAt: "asc" },
+      select: { pullRequests: { select: { githubPrUrl: true } } },
+    });
+    expect(counted).toHaveLength(2);
+    expect(counted[0]?.pullRequests.map((row) => row.githubPrUrl)).toEqual([url]);
+    expect(counted[1]?.pullRequests).toEqual([]);
+
+    expect((await requestMentorOrganisationChange(mentorUserId, program.id)).ok).toBe(true);
+    expect((await setEnrolledMentorOrganisations(superadminId, program.id, mentorUserId, [another.id, kept])).ok).toBe(true);
+    expect(await db.mentorOrganisationChange.count({ where: { enrollment: { programId: program.id } } })).toBe(2);
+  });
 });

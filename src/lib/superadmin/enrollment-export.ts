@@ -1,0 +1,123 @@
+import "server-only";
+
+import { z } from "zod";
+
+import type { AdminError, AdminSuccess } from "@/lib/admin/access";
+import { adminInvalid } from "@/lib/admin/access";
+import { db } from "@/lib/db";
+import { requireSuperAdminActor } from "@/lib/superadmin/access";
+
+export type EnrollmentExportScope = "enrolled" | "available";
+
+export type EnrollmentExportRow = {
+  name: string;
+  niatId: string;
+  phone: string;
+  email: string;
+  primaryOrganisation: string;
+  secondaryOrganisation: string;
+};
+
+const columns = ["Name", "NIAT ID", "Phone number", "Email", "Primary organisation", "Secondary organisation"] as const;
+
+export function enrollmentCsv(rows: readonly EnrollmentExportRow[]): string {
+  const lines = [
+    columns,
+    ...rows.map((row) => [row.name, row.niatId, row.phone, row.email, row.primaryOrganisation, row.secondaryOrganisation]),
+  ];
+  return `\uFEFF${lines.map((line) => line.map(csvCell).join(",")).join("\r\n")}\r\n`;
+}
+
+export async function programStudentExport(
+  actorId: string,
+  programId: string,
+  scope: EnrollmentExportScope,
+): Promise<AdminSuccess<{ filename: string; csv: string }> | AdminError> {
+  const actor = await requireSuperAdminActor(actorId, "programs");
+  if (!actor.ok) {
+    return actor;
+  }
+  if (!z.uuid().safeParse(programId).success) {
+    return adminInvalid("Program not found.");
+  }
+  const program = await db.program.findUnique({
+    where: { id: programId },
+    select: { id: true, products: { select: { productId: true } } },
+  });
+  if (!program) {
+    return adminInvalid("Program not found.");
+  }
+
+  const rows = scope === "enrolled" ? await enrolledRows(program.id) : await availableRows(program.id, program.products.map((link) => link.productId));
+  return {
+    ok: true,
+    data: {
+      filename: scope === "enrolled" ? "enrolled-students.csv" : "not-enrolled-students.csv",
+      csv: enrollmentCsv(rows),
+    },
+  };
+}
+
+async function enrolledRows(programId: string): Promise<EnrollmentExportRow[]> {
+  const enrollments = await db.programEnrollment.findMany({
+    where: { programId },
+    orderBy: [{ student: { user: { lastName: "asc" } } }, { student: { user: { firstName: "asc" } } }],
+    select: {
+      organisations: { select: { role: true, organisation: { select: { name: true } } } },
+      student: {
+        select: {
+          niatId: true,
+          mobileNumber: true,
+          user: { select: { firstName: true, lastName: true, email: true } },
+        },
+      },
+    },
+  });
+  return enrollments.map((enrollment) => ({
+    name: `${enrollment.student.user.firstName} ${enrollment.student.user.lastName}`,
+    niatId: enrollment.student.niatId ?? "",
+    phone: enrollment.student.mobileNumber ?? "",
+    email: enrollment.student.user.email,
+    primaryOrganisation: enrollment.organisations.find((choice) => choice.role === "PRIMARY")?.organisation.name ?? "",
+    secondaryOrganisation: enrollment.organisations.find((choice) => choice.role === "SECONDARY")?.organisation.name ?? "",
+  }));
+}
+
+async function availableRows(programId: string, productIds: string[]): Promise<EnrollmentExportRow[]> {
+  if (productIds.length === 0) {
+    return [];
+  }
+  const students = await db.user.findMany({
+    where: {
+      role: "STUDENT",
+      deactivatedAt: null,
+      studentProfile: {
+        productId: { in: productIds },
+        enrollments: { none: { programId } },
+      },
+    },
+    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
+    select: {
+      firstName: true,
+      lastName: true,
+      email: true,
+      studentProfile: { select: { niatId: true, mobileNumber: true } },
+    },
+  });
+  return students.map((student) => ({
+    name: `${student.firstName} ${student.lastName}`,
+    niatId: student.studentProfile?.niatId ?? "",
+    phone: student.studentProfile?.mobileNumber ?? "",
+    email: student.email,
+    primaryOrganisation: "",
+    secondaryOrganisation: "",
+  }));
+}
+
+function csvCell(value: string): string {
+  const guarded = /^[=+\-@]/.test(value) ? `'${value}` : value;
+  if (/[",\r\n]/.test(guarded)) {
+    return `"${guarded.replaceAll('"', '""')}"`;
+  }
+  return guarded;
+}

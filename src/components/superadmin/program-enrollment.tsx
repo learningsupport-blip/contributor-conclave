@@ -87,11 +87,13 @@ function PersonColumn<T extends EnrollmentPerson & { primaryName?: string | null
   people,
   empty,
   renderPerson,
+  exportHref,
 }: {
   title: string;
   people: T[];
   empty: string;
   renderPerson: (person: T) => ReactNode;
+  exportHref?: string;
 }) {
   const searchId = useId();
   const [query, setQuery] = useState("");
@@ -100,9 +102,16 @@ function PersonColumn<T extends EnrollmentPerson & { primaryName?: string | null
 
   return (
     <section className="flex min-h-72 min-w-0 flex-col gap-3 border border-ink/15 p-4 dark:border-paper/15">
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <h3 className="text-base font-medium">{title}</h3>
-        <p className="text-sm text-ink/70 dark:text-paper/70">{people.length}</p>
+        <div className="flex items-center gap-3">
+          {exportHref ? (
+            <a href={exportHref} className={quietButton}>
+              Export Data
+            </a>
+          ) : null}
+          <p className="text-sm text-ink/70 dark:text-paper/70">{people.length}</p>
+        </div>
       </div>
       <div className="flex flex-col gap-1">
         <label htmlFor={searchId} className="text-sm font-medium">
@@ -590,6 +599,7 @@ export function ProgramEnrollmentBoard({
             title="Enrolled"
             people={students.enrolled}
             empty="No students are enrolled."
+            exportHref={`/superadmin/programs/${programId}/enrollment/export?scope=enrolled`}
             renderPerson={(student) => <EnrolledStudentRow key={student.userId} programId={programId} student={student} organisations={organisations} />}
           />
           {enrollmentClosed ? (
@@ -599,6 +609,7 @@ export function ProgramEnrollmentBoard({
               title="Not enrolled"
               people={students.available}
               empty="No other students can be enrolled."
+              exportHref={`/superadmin/programs/${programId}/enrollment/export?scope=available`}
               renderPerson={(person) => (
                 <MembershipRow key={person.userId} person={person} programId={programId} action={enrollStudentOnProgramAction} label="Enroll" />
               )}

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { db } from "@/lib/db";
 import { requestOrganisationChange, saveOrganisationChoices } from "@/lib/student/program-enrollment";
+import { programStudentExport } from "@/lib/superadmin/enrollment-export";
 import {
   enrollMentorOnProgram,
   enrollStudentOnProgram,
@@ -254,5 +255,110 @@ describe("program enrollment management", () => {
     await expect(db.programSessionMentor.count({ where: { sessionId: session.id } })).resolves.toBe(0);
     await expect(db.mentorProgramEnrollment.count({ where: { mentorId: profileId, programId } })).resolves.toBe(0);
     expect((await removeStudentFromProgram(superadminId, programId, studentId)).ok).toBe(true);
+  });
+
+  it("exports enrolled students with their organisations and students who are not enrolled", async () => {
+    const product = await db.product.findFirst({
+      where: { createdById: superadminId },
+      select: { id: true },
+    });
+    expect(product).toBeTruthy();
+    if (!product) {
+      return;
+    }
+    const niatId = `NIAT-${randomUUID()}`;
+    const phone = "+919811112222";
+    const enrolledUser = await insertUser({
+      role: "STUDENT",
+      email: `export-enrolled${domain}`,
+      firstName: "Nakul",
+      lastName: "Sondh",
+      niatId,
+    });
+    const waitingUser = await insertUser({
+      role: "STUDENT",
+      email: `export-waiting${domain}`,
+      firstName: "Waiting",
+      lastName: "Student",
+      niatId: `NIAT-${randomUUID()}`,
+    });
+    await db.studentProfile.update({
+      where: { userId: enrolledUser.id },
+      data: { productId: product.id, mobileNumber: phone },
+    });
+    await db.studentProfile.update({
+      where: { userId: waitingUser.id },
+      data: { productId: product.id, mobileNumber: "+919800000001" },
+    });
+    const [primary, secondary] = await Promise.all(
+      ["AOSSIE", "FOSSASIA"].map((label) =>
+        db.organisation.create({
+          data: {
+            name: `Program enrollment ${label} ${randomUUID()}`,
+            program: "GSOC",
+            websiteUrl: `https://${label.toLowerCase()}.example`,
+            repositoryUrl: `https://github.com/${label.toLowerCase()}`,
+            technologies: ["React"],
+            approved: true,
+            createdById: superadminId,
+          },
+          select: { id: true, name: true },
+        }),
+      ),
+    );
+    const program = await db.program.create({
+      data: {
+        name: `Program enrollment export ${randomUUID()}`,
+        startsOn: new Date("2026-12-01"),
+        endsOn: new Date("2027-04-30"),
+        createdById: superadminId,
+        products: { create: { productId: product.id } },
+        organisations: { create: [{ organisationId: primary.id }, { organisationId: secondary.id }] },
+      },
+      select: { id: true },
+    });
+    const profileId = enrolledUser.studentProfile?.id;
+    expect(profileId).toBeTruthy();
+    if (!profileId) {
+      return;
+    }
+    await db.programEnrollment.create({
+      data: {
+        studentId: profileId,
+        programId: program.id,
+        acknowledgedAt: new Date(),
+        organisations: {
+          create: [
+            { organisationId: primary.id, role: "PRIMARY" },
+            { organisationId: secondary.id, role: "SECONDARY" },
+          ],
+        },
+      },
+    });
+
+    const enrolled = await programStudentExport(superadminId, program.id, "enrolled");
+    expect(enrolled.ok).toBe(true);
+    if (enrolled.ok) {
+      expect(enrolled.data.filename).toBe("enrolled-students.csv");
+      expect(enrolled.data.csv).toContain("Nakul Sondh");
+      expect(enrolled.data.csv).toContain(niatId);
+      expect(enrolled.data.csv).toContain(phone);
+      expect(enrolled.data.csv).toContain("export-enrolled@program-enrollment-admin.example");
+      expect(enrolled.data.csv).toContain(primary.name);
+      expect(enrolled.data.csv).toContain(secondary.name);
+      expect(enrolled.data.csv).not.toContain("Waiting Student");
+    }
+
+    const waiting = await programStudentExport(superadminId, program.id, "available");
+    expect(waiting.ok).toBe(true);
+    if (waiting.ok) {
+      expect(waiting.data.filename).toBe("not-enrolled-students.csv");
+      expect(waiting.data.csv).toContain("Waiting Student");
+      expect(waiting.data.csv).toContain("export-waiting@program-enrollment-admin.example");
+      expect(waiting.data.csv).not.toContain("Nakul Sondh");
+    }
+
+    const refused = await programStudentExport(adminId, program.id, "enrolled");
+    expect(refused.ok).toBe(false);
   });
 });

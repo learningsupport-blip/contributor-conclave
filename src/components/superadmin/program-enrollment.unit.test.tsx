@@ -77,6 +77,45 @@ afterEach(async () => {
   vi.mocked(setMentorOrganisationCountAction).mockClear();
 });
 
+describe("student enrollment export", () => {
+  it("offers a download for enrolled students and students who are not enrolled", async () => {
+    const container = await render(
+      <ProgramEnrollmentBoard
+        programId="program-1"
+        group="students"
+        studentCount={1}
+        mentorCount={0}
+        mentorOrganisationCount={0}
+        studentOrganisationCount={2}
+        organisations={[]}
+        enrollmentClosed={null}
+        students={{
+          enrolled: [
+            {
+              userId: "student-1",
+              name: "Nakul Sondh",
+              email: "nakul@example.com",
+              organisationsUnlocked: false,
+              organisationChangeRequested: false,
+              primaryId: null,
+              primaryName: "AOSSIE",
+              secondaryId: null,
+              secondaryName: "FOSSASIA",
+              organisationChanges: [],
+            },
+          ],
+          available: [],
+        }}
+        mentors={{ enrolled: [], available: [] }}
+      />,
+    );
+
+    const links = [...container.querySelectorAll("a")].map((link) => link.getAttribute("href"));
+    expect(links).toContain("/superadmin/programs/program-1/enrollment/export?scope=enrolled");
+    expect(links).toContain("/superadmin/programs/program-1/enrollment/export?scope=available");
+  });
+});
+
 describe("mentor program requirement", () => {
   it("turns Edit into Save so the organisation count can be changed", async () => {
     const container = await render(

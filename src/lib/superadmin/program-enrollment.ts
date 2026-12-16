@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { gsocOrganisationWhere } from "@/lib/student/program-organisations";
 import { requireSuperAdminActor } from "@/lib/superadmin/access";
 import type { OrganisationChangeView } from "@/lib/student/organisation-change";
+import { LINKED_ORGANISATION_LIMIT_MAX } from "@/lib/superadmin/program-validation";
 import { enrollmentClosedMessage } from "@/lib/superadmin/program-schedule";
 import {
   mentorOrganisationChangeSelect,
@@ -156,7 +157,7 @@ export async function getProgramEnrollment(
     db.organisation.findMany({
       where: { ...gsocOrganisationWhere, programs: { some: { programId } } },
       orderBy: { name: "asc" },
-      take: 40,
+      take: LINKED_ORGANISATION_LIMIT_MAX,
       select: { id: true, name: true },
     }),
   ]);

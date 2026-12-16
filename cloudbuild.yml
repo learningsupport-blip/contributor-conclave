@@ -32,33 +32,13 @@ options:
 timeout: 2400s
 
 steps:
+  # Install, the test database, and the image tag do not depend on each other.
   - id: install
     name: node:22
     entrypoint: npm
     args: ["ci"]
+    waitFor: ["-"]
 
-  - id: prisma-generate
-    name: node:22
-    entrypoint: npx
-    args: ["prisma", "generate"]
-
-  - id: lint
-    name: node:22
-    entrypoint: npm
-    args: ["run", "lint"]
-
-  - id: typecheck
-    name: node:22
-    entrypoint: npm
-    args: ["run", "typecheck"]
-
-  - id: unit-tests
-    name: node:22
-    entrypoint: npm
-    args: ["run", "test:unit"]
-
-  # Ephemeral Postgres for integration tests. This is not Cloud SQL.
-  # The password matches the local test fixture and is not a production secret.
   - id: start-test-database
     name: gcr.io/cloud-builders/docker
     args:
@@ -75,36 +55,8 @@ steps:
       - -e
       - POSTGRES_DB=contributor_conclave_test
       - postgres:17
+    waitFor: ["-"]
 
-  - id: wait-for-test-database
-    name: gcr.io/cloud-builders/docker
-    args:
-      - run
-      - --rm
-      - --network
-      - cloudbuild
-      - postgres:17
-      - bash
-      - -c
-      - for i in $$(seq 1 30); do pg_isready -h cc-postgres -U postgres -d contributor_conclave_test && exit 0; sleep 2; done; exit 1
-
-  - id: integration-tests
-    name: node:22
-    entrypoint: npm
-    args: ["run", "test:integration"]
-    env:
-      - TEST_DATABASE_PROVISIONED=1
-      - TEST_DATABASE_URL=postgresql://postgres:postgres@cc-postgres:5432/contributor_conclave_test
-
-  - id: build-next
-    name: node:22
-    entrypoint: npm
-    args: ["run", "build"]
-    env:
-      - NEXT_TELEMETRY_DISABLED=1
-
-  # node:22's entrypoint is the Node process, so a script step never reaches bash.
-  # Write the image tag with bash, then let the Docker and gcloud images run the same way.
   - id: image-tag
     name: bash
     entrypoint: bash
@@ -117,7 +69,59 @@ steps:
           tag="${BUILD_ID}"
         fi
         printf 'TAG=%s\n' "$$tag" > /workspace/.image.env
+    waitFor: ["-"]
 
+  - id: prisma-generate
+    name: node:22
+    entrypoint: npx
+    args: ["prisma", "generate"]
+    waitFor: ["install"]
+
+  # These three only read node_modules and the generated client.
+  - id: lint
+    name: node:22
+    entrypoint: npm
+    args: ["run", "lint"]
+    waitFor: ["prisma-generate"]
+
+  - id: typecheck
+    name: node:22
+    entrypoint: npm
+    args: ["run", "typecheck"]
+    waitFor: ["prisma-generate"]
+
+  - id: unit-tests
+    name: node:22
+    entrypoint: npm
+    args: ["run", "test:unit"]
+    waitFor: ["prisma-generate"]
+
+  # Ephemeral Postgres for integration tests. This is not Cloud SQL.
+  # The password matches the local test fixture and is not a production secret.
+  # The container is started above, in parallel with install.
+  - id: wait-for-test-database
+    name: gcr.io/cloud-builders/docker
+    args:
+      - run
+      - --rm
+      - --network
+      - cloudbuild
+      - postgres:17
+      - bash
+      - -c
+      - for i in $$(seq 1 30); do pg_isready -h cc-postgres -U postgres -d contributor_conclave_test && exit 0; sleep 2; done; exit 1
+    waitFor: ["start-test-database"]
+
+  - id: integration-tests
+    name: node:22
+    entrypoint: npm
+    args: ["run", "test:integration"]
+    env:
+      - TEST_DATABASE_PROVISIONED=1
+      - TEST_DATABASE_URL=postgresql://postgres:postgres@cc-postgres:5432/contributor_conclave_test
+    waitFor: ["lint", "typecheck", "unit-tests", "wait-for-test-database"]
+
+  # The web image runs the Next.js build. A second build in this workspace is not deployed.
   - id: build-web-image
     name: gcr.io/cloud-builders/docker
     entrypoint: bash
@@ -126,8 +130,14 @@ steps:
       - -c
       - |
         . /workspace/.image.env
-        IMAGE="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}/contributor-conclave:$$TAG"
-        docker build -t "$$IMAGE" .
+        ROOT="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}"
+        IMAGE="$$ROOT/contributor-conclave:$$TAG"
+        DEPS="$$ROOT/contributor-conclave:deps"
+        export DOCKER_BUILDKIT=1
+        export BUILDKIT_INLINE_CACHE=1
+        docker pull "$$DEPS" || true
+        docker build --build-arg BUILDKIT_INLINE_CACHE=1 --cache-from "$$DEPS" --target deps -t "$$DEPS" .
+        docker build --build-arg BUILDKIT_INLINE_CACHE=1 --cache-from "$$DEPS" -t "$$IMAGE" .
 
   - id: build-migrate-image
     name: gcr.io/cloud-builders/docker
@@ -137,8 +147,13 @@ steps:
       - -c
       - |
         . /workspace/.image.env
-        IMAGE="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}/contributor-conclave-migrate:$$TAG"
-        docker build --target migrate -t "$$IMAGE" .
+        ROOT="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}"
+        IMAGE="$$ROOT/contributor-conclave-migrate:$$TAG"
+        DEPS="$$ROOT/contributor-conclave:deps"
+        export DOCKER_BUILDKIT=1
+        export BUILDKIT_INLINE_CACHE=1
+        docker build --build-arg BUILDKIT_INLINE_CACHE=1 --cache-from "$$DEPS" --target migrate -t "$$IMAGE" .
+    waitFor: ["build-web-image"]
 
   - id: push-web-image
     name: gcr.io/cloud-builders/docker
@@ -148,7 +163,10 @@ steps:
       - -c
       - |
         . /workspace/.image.env
-        docker push "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}/contributor-conclave:$$TAG"
+        ROOT="${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}"
+        docker push "$$ROOT/contributor-conclave:$$TAG"
+        docker push "$$ROOT/contributor-conclave:deps"
+    waitFor: ["build-web-image"]
 
   - id: push-migrate-image
     name: gcr.io/cloud-builders/docker
@@ -159,6 +177,7 @@ steps:
       - |
         . /workspace/.image.env
         docker push "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPOSITORY}/contributor-conclave-migrate:$$TAG"
+    waitFor: ["build-migrate-image"]
 
   # Migrate before the new web revision receives traffic.
   # The job reads DATABASE_URL from Secret Manager. This step never prints it.
@@ -191,6 +210,7 @@ steps:
           --project "$PROJECT_ID" \
           --wait \
           --quiet
+    waitFor: ["push-migrate-image"]
 
   - id: deploy
     name: gcr.io/cloud-builders/gcloud
@@ -226,6 +246,7 @@ steps:
           --allow-unauthenticated \
           --ingress all \
           --quiet
+    waitFor: ["push-web-image", "migrate"]
 
   - id: smoke-test
     name: gcr.io/cloud-builders/gcloud
@@ -244,3 +265,4 @@ steps:
         done
         echo "Smoke test failed"
         exit 1
+    waitFor: ["deploy"]

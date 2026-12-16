@@ -10,6 +10,8 @@ WORKDIR /app
 
 FROM base AS deps
 COPY package.json package-lock.json ./
+# Playwright is a dev dependency used only by end-to-end tests, which do not run in this image.
+ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 RUN npm ci
 
 FROM base AS builder

@@ -23,6 +23,7 @@ e2e
 **/*.spec.ts
 
 .image.env
+*.tsbuildinfo
 README.md
 AGENTS.md
 CLAUDE.md

@@ -254,7 +254,7 @@ describe("enrolled programs", () => {
       productIds: [product.data.id],
       organisationIds: [chosenOrganisation.data.id, otherOrganisation.data.id],
       startsOn: new Date("2026-11-15T00:00:00.000Z"),
-      endsOn: new Date("2026-12-14T00:00:00.000Z"),
+      endsOn: new Date("2027-04-30T00:00:00.000Z"),
     });
     expect(program.ok).toBe(true);
     if (!program.ok) {

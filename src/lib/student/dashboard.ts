@@ -208,7 +208,9 @@ export type StudentAccount = {
   email: string;
   niatId: string;
   batch: string;
+  batchId: string;
   universityName: string;
+  universityId: string;
   githubUsername: string | null;
   mobileNumber: string | null;
 };
@@ -230,7 +232,9 @@ export type StudentSubmissionPage = {
 const accountSelect = {
   niatId: true,
   batch: true,
+  batchId: true,
   universityName: true,
+  universityId: true,
   mobileNumber: true,
   user: {
     select: {
@@ -245,7 +249,9 @@ const accountSelect = {
 function toAccount(profile: {
   niatId: string | null;
   batch: string | null;
+  batchId: string | null;
   universityName: string | null;
+  universityId: string | null;
   mobileNumber: string | null;
   user: {
     firstName: string;
@@ -260,7 +266,9 @@ function toAccount(profile: {
     email: profile.user.email,
     niatId: profile.niatId ?? "",
     batch: profile.batch ?? "",
+    batchId: profile.batchId ?? "",
     universityName: profile.universityName ?? "",
+    universityId: profile.universityId ?? "",
     githubUsername: profile.user.githubAccount?.username ?? null,
     mobileNumber: profile.mobileNumber,
   };

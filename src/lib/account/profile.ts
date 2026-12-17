@@ -9,8 +9,10 @@ import {
   type MentorProfileEdit,
   type StudentProfileEdit,
 } from "@/lib/account/profile-schema";
+import { consumeSignupCode } from "@/lib/auth/signup-otp";
 import { db } from "@/lib/db";
 import { logError } from "@/lib/log";
+import { studentProfileGate } from "@/lib/student/profile-completion";
 
 export type ProfileFailure = {
   ok: false;
@@ -102,7 +104,25 @@ export async function updateOwnProfile(userId: string, input: Record<string, For
     if (!parsed.success) {
       return { ok: false, fieldErrors: profileFieldErrors(parsed.error) };
     }
-    return saveStudent(userId, parsed.data);
+    const current = await db.user.findUnique({ where: { id: userId }, select: { email: true } });
+    if (current && parsed.data.email !== current.email.toLowerCase()) {
+      const consumed = await consumeSignupCode(parsed.data.email, String(input.emailOtp ?? ""));
+      if (!consumed.ok) {
+        return {
+          ok: false,
+          formError: consumed.formError,
+          fieldErrors: consumed.fieldErrors ?? { email: ["Verify the code sent to the new email before saving."] },
+        };
+      }
+    }
+    const campus = await niatCampusChoice(userId, input.universityId, input.batchId);
+    if (!campus.ok) {
+      return campus;
+    }
+    return saveStudent(userId, {
+      ...parsed.data,
+      ...(campus.data ?? {}),
+    });
   }
 
   if (user.role === "MENTOR") {
@@ -123,7 +143,33 @@ export async function updateOwnProfile(userId: string, input: Record<string, For
   return saveIdentity(userId, parsed.data, async () => {});
 }
 
-async function saveStudent(userId: string, input: StudentProfileEdit) {
+async function niatCampusChoice(
+  userId: string,
+  universityId: FormDataEntryValue | null,
+  batchId: FormDataEntryValue | null,
+): Promise<ProfileSuccess & { data: { universityName: string; universityId: string; batch: string; batchId: string } | null } | ProfileFailure> {
+  const gate = await studentProfileGate(userId);
+  if (gate.category !== "NIAT") {
+    return { ok: true, data: null };
+  }
+  const campus = gate.campuses.find((item) => item.id === String(universityId ?? ""));
+  const batch = gate.batches.find((item) => item.id === String(batchId ?? ""));
+  if (!campus) {
+    return { ok: false, fieldErrors: { universityId: ["Choose a campus linked to your product."] } };
+  }
+  if (!batch || batch.universityId !== campus.id) {
+    return { ok: false, fieldErrors: { batchId: ["Choose a batch for this campus."] } };
+  }
+  return {
+    ok: true,
+    data: { universityId: campus.id, universityName: campus.name, batchId: batch.id, batch: batch.year },
+  };
+}
+
+async function saveStudent(
+  userId: string,
+  input: StudentProfileEdit & { universityId?: string; batchId?: string },
+) {
   return saveIdentity(userId, input, async (tx) => {
     await tx.studentProfile.update({
       where: { userId },
@@ -132,6 +178,8 @@ async function saveStudent(userId: string, input: StudentProfileEdit) {
         universityName: input.universityName,
         batch: input.batch,
         mobileNumber: input.mobileNumber,
+        ...(input.universityId ? { universityId: input.universityId } : {}),
+        ...(input.batchId ? { batchId: input.batchId } : {}),
       },
     });
     await saveGithub(tx, userId, input.githubUsername);

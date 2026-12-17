@@ -9,6 +9,7 @@ export function SelectField({
   defaultValue,
   value,
   onChange,
+  disabled = false,
   errors,
 }: {
   id: string;
@@ -19,6 +20,7 @@ export function SelectField({
   defaultValue?: string;
   value?: string;
   onChange?: (value: string) => void;
+  disabled?: boolean;
   errors?: string[];
 }) {
   const errorId = `${id}-error`;
@@ -33,6 +35,7 @@ export function SelectField({
         id={id}
         name={name}
         required={required}
+        disabled={disabled}
         {...(value === undefined ? { defaultValue } : { value })}
         onChange={onChange ? (event) => onChange(event.target.value) : undefined}
         aria-invalid={messages.length > 0 ? true : undefined}

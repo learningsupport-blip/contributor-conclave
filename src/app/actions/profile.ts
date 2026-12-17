@@ -11,21 +11,29 @@ export type ProfileFormState = {
   saved?: boolean;
 };
 
+function text(formData: FormData, name: string) {
+  const value = formData.get(name);
+  return typeof value === "string" ? value : "";
+}
+
 export async function updateProfileAction(_state: ProfileFormState | undefined, formData: FormData): Promise<ProfileFormState> {
   const user = await getCurrentUser();
   if (!user) {
     return { formError: "Sign in again to update your profile." };
   }
   const result = await updateOwnProfile(user.id, {
-    firstName: formData.get("firstName"),
-    lastName: formData.get("lastName"),
-    email: formData.get("email"),
-    niatId: formData.get("niatId"),
-    universityName: formData.get("universityName"),
-    batch: formData.get("batch"),
-    mobileNumber: formData.get("mobileNumber"),
-    githubUsername: formData.get("githubUsername"),
-    employeeId: formData.get("employeeId"),
+    firstName: text(formData, "firstName"),
+    lastName: text(formData, "lastName"),
+    email: text(formData, "email"),
+    niatId: text(formData, "niatId"),
+    universityName: text(formData, "universityName"),
+    batch: text(formData, "batch"),
+    mobileNumber: text(formData, "mobileNumber"),
+    githubUsername: text(formData, "githubUsername"),
+    employeeId: text(formData, "employeeId"),
+    universityId: text(formData, "universityId"),
+    batchId: text(formData, "batchId"),
+    emailOtp: text(formData, "otp"),
   });
   if (!result.ok) {
     return { formError: result.formError, fieldErrors: result.fieldErrors };

@@ -4,7 +4,9 @@ export type ProfileDraft = {
   email: string;
   niatId: string;
   universityName: string;
+  universityId: string;
   batch: string;
+  batchId: string;
   mobileNumber: string;
   githubUsername: string;
   employeeId: string;
@@ -16,7 +18,9 @@ export function profileDraft(values: {
   email: string;
   niatId?: string;
   universityName?: string;
+  universityId?: string;
   batch?: string;
+  batchId?: string;
   mobileNumber?: string;
   githubUsername?: string;
   employeeId?: string;
@@ -27,17 +31,24 @@ export function profileDraft(values: {
     email: values.email,
     niatId: values.niatId ?? "",
     universityName: values.universityName ?? "",
+    universityId: values.universityId ?? "",
     batch: values.batch ?? "",
+    batchId: values.batchId ?? "",
     mobileNumber: values.mobileNumber ?? "",
     githubUsername: values.githubUsername ?? "",
     employeeId: values.employeeId ?? "",
   };
 }
 
-export function profileDraftKeys(flags: { showStudent: boolean; showMentor: boolean }): (keyof ProfileDraft)[] {
+export function profileDraftKeys(flags: { showStudent: boolean; showMentor: boolean; niatCampus?: boolean }): (keyof ProfileDraft)[] {
   const keys: (keyof ProfileDraft)[] = ["firstName", "lastName", "email"];
   if (flags.showStudent) {
-    keys.push("niatId", "universityName", "batch", "mobileNumber", "githubUsername");
+    keys.push("niatId", "mobileNumber", "githubUsername");
+    if (flags.niatCampus) {
+      keys.push("universityId", "batchId");
+    } else {
+      keys.push("universityName", "batch");
+    }
   }
   if (flags.showMentor) {
     keys.push("employeeId", "mobileNumber", "githubUsername");

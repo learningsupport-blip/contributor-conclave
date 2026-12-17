@@ -27,6 +27,9 @@ describe("profile draft changes", () => {
     const accountKeys = profileDraftKeys({ showStudent: false, showMentor: false });
 
     expect(profileDraftChanged(saved, { ...saved, batch: "2027" }, studentKeys)).toBe(true);
+    expect(
+      profileDraftChanged(saved, { ...saved, universityId: "campus-2" }, profileDraftKeys({ showStudent: true, showMentor: false, niatCampus: true })),
+    ).toBe(true);
     expect(profileDraftChanged(saved, { ...saved, employeeId: "E2" }, mentorKeys)).toBe(true);
     expect(profileDraftChanged(saved, { ...saved, email: "ada@other.com" }, accountKeys)).toBe(true);
   });

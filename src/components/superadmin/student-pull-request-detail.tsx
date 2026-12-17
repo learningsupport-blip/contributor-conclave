@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 
 import { OrganisationChoice, PullRequestProfileColumn, type PullRequestProfileSummary } from "@/components/superadmin/pull-request-detail-chrome";
 import { StudentPullRequestTable } from "@/components/superadmin/student-pull-request-table";
-import { movedOrganisationCount, roleChangeCount } from "@/lib/student/organisation-change";
+import { distinctOrganisationCount, roleChangeCount } from "@/lib/student/organisation-change";
 import type {
   StudentPullRequestDetail,
   StudentPullRequestOrganisation,
@@ -63,7 +63,7 @@ export function StudentPullRequestDetailBoard({
             <OrganisationChoice
               label="Other organisation"
               name="Other organisation"
-              note={`total:${movedOrganisationCount(detail.organisationChanges)}`}
+              note={`total:${distinctOrganisationCount(detail.otherSubmissions.map((row) => row.organisationName))}`}
               selected={selectedRole === "OTHER"}
               onSelect={() => setSelectedRole("OTHER")}
             />

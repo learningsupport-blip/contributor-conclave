@@ -10,7 +10,7 @@ import { logError } from "@/lib/log";
 import { averageScore, formatScore, parseRaisedPullRequestScores, type RaisedPullRequestScores, type RaisedPullRequestStatus } from "@/lib/mentor/raised-pull-request-score";
 import { requireSuperAdminActor } from "@/lib/superadmin/access";
 import { listStudentOrganisationChanges } from "@/lib/superadmin/student-organisation-changes";
-import type { OrganisationChangeView } from "@/lib/student/organisation-change";
+import { otherOrganisationPullRequests, type OrganisationChangeView } from "@/lib/student/organisation-change";
 
 type PullRequestCheck = {
   validatePullRequestUrl: (value: string) => Promise<GitHubResult<ValidatedPullRequest>>;
@@ -423,7 +423,8 @@ export async function getStudentPullRequestDetail(
   }
 
   const organisationChanges = enrollment ? await listStudentOrganisationChanges(enrollment.id) : [];
-  const otherNameByUrl = new Map(organisationChanges.flatMap((change) => change.pullRequests.map((row) => [row.url, row.organisationName])));
+  const currentOrganisationNames = (enrollment?.organisations ?? []).map((choice) => choice.organisation.name);
+  const otherNameByUrl = otherOrganisationPullRequests(organisationChanges, currentOrganisationNames);
   const otherSubmissions = submissions
     .filter((row) => otherNameByUrl.has(row.url))
     .map((row) => ({ ...row, organisationName: otherNameByUrl.get(row.url) ?? "Other organisation" }));

@@ -46,6 +46,24 @@ export function movedOrganisationCount(changes: readonly OrganisationChangeView[
   return distinctOrganisationCount(changes.flatMap((change) => change.pullRequests.map((row) => row.organisationName)));
 }
 
+/** Archived pull requests whose organisation is not a current primary or secondary choice. */
+export function otherOrganisationPullRequests(
+  changes: readonly OrganisationChangeView[],
+  currentOrganisationNames: readonly string[],
+): Map<string, string> {
+  const current = new Set(currentOrganisationNames.map((name) => name.trim().toLowerCase()).filter((name) => name.length > 0));
+  const away = new Map<string, string>();
+  for (const change of changes) {
+    for (const row of change.pullRequests) {
+      if (current.has(row.organisationName.trim().toLowerCase())) {
+        continue;
+      }
+      away.set(row.url, row.organisationName);
+    }
+  }
+  return away;
+}
+
 export function roleChangeCount(changes: OrganisationChangeView[], role: "PRIMARY" | "SECONDARY"): number {
   return changes.filter((change) => (role === "PRIMARY" ? change.primaryChanged : change.secondaryChanged)).length;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { departedOrganisationIds, distinctOrganisationCount, movedOrganisationCount, organisationChangeCounts, roleChangeCount } from "@/lib/student/organisation-change";
+import { departedOrganisationIds, distinctOrganisationCount, movedOrganisationCount, organisationChangeCounts, otherOrganisationPullRequests, roleChangeCount } from "@/lib/student/organisation-change";
 
 describe("departed organisation ids", () => {
   it("keeps both organisations when only their roles swap", () => {
@@ -92,5 +92,22 @@ describe("departed organisation ids", () => {
     expect(roleChangeCount([emptyPrimaryChange], "PRIMARY")).toBe(1);
     expect(movedOrganisationCount([movedPrimaryChange])).toBe(1);
     expect(movedOrganisationCount([emptyPrimaryChange, movedPrimaryChange])).toBe(1);
+  });
+
+  it("returns a pull request to the current organisation when that organisation is chosen again", () => {
+    const change = {
+      id: "1",
+      changedAt: "16/12/2026",
+      removedNames: ["Zulip"],
+      primaryChanged: true,
+      secondaryChanged: false,
+      nextPrimaryName: "Kubeflow",
+      nextSecondaryName: "The Honeynet Project",
+      pullRequests: [
+        { url: "https://github.com/zulip/zulip/pull/40986", repository: "zulip/zulip", organisationName: "Zulip", status: "Open" as const },
+      ],
+    };
+    expect(otherOrganisationPullRequests([change], ["Kubeflow", "The Honeynet Project"]).get(change.pullRequests[0].url)).toBe("Zulip");
+    expect(otherOrganisationPullRequests([change], ["Zulip", "Wagtail"]).size).toBe(0);
   });
 });

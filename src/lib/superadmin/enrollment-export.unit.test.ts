@@ -8,6 +8,7 @@ describe("enrollment csv", () => {
       {
         name: 'Nakul, "N."',
         niatId: "NIAT-1",
+        university: "Hyderabad",
         phone: "+919800000000",
         email: "nakul@example.com",
         primaryOrganisation: "AOSSIE",
@@ -16,7 +17,8 @@ describe("enrollment csv", () => {
     ]);
 
     expect(csv.startsWith("\uFEFF")).toBe(true);
-    expect(csv).toContain("Name,NIAT ID,Phone number,Email,Primary organisation,Secondary organisation");
+    expect(csv).toContain("Name,NIAT ID,NIAT university,Phone number,Email,Primary organisation,Secondary organisation");
+    expect(csv).toContain("NIAT-1,Hyderabad,");
     expect(csv).toContain('"Nakul, ""N."""');
     expect(csv).toContain("'+919800000000");
     expect(csv).toContain("nakul@example.com,AOSSIE,FOSSASIA");

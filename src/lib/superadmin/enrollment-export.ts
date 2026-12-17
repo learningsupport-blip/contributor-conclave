@@ -12,18 +12,19 @@ export type EnrollmentExportScope = "enrolled" | "available";
 export type EnrollmentExportRow = {
   name: string;
   niatId: string;
+  university: string;
   phone: string;
   email: string;
   primaryOrganisation: string;
   secondaryOrganisation: string;
 };
 
-const columns = ["Name", "NIAT ID", "Phone number", "Email", "Primary organisation", "Secondary organisation"] as const;
+const columns = ["Name", "NIAT ID", "NIAT university", "Phone number", "Email", "Primary organisation", "Secondary organisation"] as const;
 
 export function enrollmentCsv(rows: readonly EnrollmentExportRow[]): string {
   const lines = [
     columns,
-    ...rows.map((row) => [row.name, row.niatId, row.phone, row.email, row.primaryOrganisation, row.secondaryOrganisation]),
+    ...rows.map((row) => [row.name, row.niatId, row.university, row.phone, row.email, row.primaryOrganisation, row.secondaryOrganisation]),
   ];
   return `\uFEFF${lines.map((line) => line.map(csvCell).join(",")).join("\r\n")}\r\n`;
 }
@@ -68,6 +69,8 @@ async function enrolledRows(programId: string): Promise<EnrollmentExportRow[]> {
         select: {
           niatId: true,
           mobileNumber: true,
+          universityName: true,
+          universityRef: { select: { name: true } },
           user: { select: { firstName: true, lastName: true, email: true } },
         },
       },
@@ -76,6 +79,7 @@ async function enrolledRows(programId: string): Promise<EnrollmentExportRow[]> {
   return enrollments.map((enrollment) => ({
     name: `${enrollment.student.user.firstName} ${enrollment.student.user.lastName}`,
     niatId: enrollment.student.niatId ?? "",
+    university: enrollment.student.universityRef?.name || enrollment.student.universityName || "",
     phone: enrollment.student.mobileNumber ?? "",
     email: enrollment.student.user.email,
     primaryOrganisation: enrollment.organisations.find((choice) => choice.role === "PRIMARY")?.organisation.name ?? "",
@@ -101,12 +105,13 @@ async function availableRows(programId: string, productIds: string[]): Promise<E
       firstName: true,
       lastName: true,
       email: true,
-      studentProfile: { select: { niatId: true, mobileNumber: true } },
+      studentProfile: { select: { niatId: true, mobileNumber: true, universityName: true, universityRef: { select: { name: true } } } },
     },
   });
   return students.map((student) => ({
     name: `${student.firstName} ${student.lastName}`,
     niatId: student.studentProfile?.niatId ?? "",
+    university: student.studentProfile?.universityRef?.name || student.studentProfile?.universityName || "",
     phone: student.studentProfile?.mobileNumber ?? "",
     email: student.email,
     primaryOrganisation: "",

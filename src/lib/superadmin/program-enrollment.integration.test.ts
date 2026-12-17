@@ -268,6 +268,14 @@ describe("program enrollment management", () => {
     }
     const niatId = `NIAT-${randomUUID()}`;
     const phone = "+919811112222";
+    const campus = await db.university.create({
+      data: {
+        name: `Program enrollment campus ${randomUUID()}`,
+        location: "Hyderabad",
+        createdById: superadminId,
+      },
+      select: { id: true, name: true },
+    });
     const enrolledUser = await insertUser({
       role: "STUDENT",
       email: `export-enrolled${domain}`,
@@ -284,7 +292,7 @@ describe("program enrollment management", () => {
     });
     await db.studentProfile.update({
       where: { userId: enrolledUser.id },
-      data: { productId: product.id, mobileNumber: phone },
+      data: { productId: product.id, mobileNumber: phone, universityId: campus.id },
     });
     await db.studentProfile.update({
       where: { userId: waitingUser.id },
@@ -342,6 +350,7 @@ describe("program enrollment management", () => {
       expect(enrolled.data.filename).toBe("enrolled-students.csv");
       expect(enrolled.data.csv).toContain("Nakul Sondh");
       expect(enrolled.data.csv).toContain(niatId);
+      expect(enrolled.data.csv).toContain(campus.name);
       expect(enrolled.data.csv).toContain(phone);
       expect(enrolled.data.csv).toContain("export-enrolled@program-enrollment-admin.example");
       expect(enrolled.data.csv).toContain(primary.name);

@@ -15,16 +15,23 @@ export type EnrollmentExportRow = {
   university: string;
   phone: string;
   email: string;
+  raised: number;
   primaryOrganisation: string;
   secondaryOrganisation: string;
 };
 
-const columns = ["Name", "NIAT ID", "NIAT university", "Phone number", "Email", "Primary organisation", "Secondary organisation"] as const;
+const enrolledColumns = ["Name", "NIAT ID", "NIAT university", "Phone number", "No of PR raised", "Primary organisation", "Secondary organisation"] as const;
+const availableColumns = ["Name", "NIAT ID", "NIAT university", "Phone number", "Email", "Primary organisation", "Secondary organisation"] as const;
 
-export function enrollmentCsv(rows: readonly EnrollmentExportRow[]): string {
+export function enrollmentCsv(rows: readonly EnrollmentExportRow[], scope: EnrollmentExportScope = "enrolled"): string {
+  const enrolled = scope === "enrolled";
   const lines = [
-    columns,
-    ...rows.map((row) => [row.name, row.niatId, row.university, row.phone, row.email, row.primaryOrganisation, row.secondaryOrganisation]),
+    enrolled ? enrolledColumns : availableColumns,
+    ...rows.map((row) =>
+      enrolled
+        ? [row.name, row.niatId, row.university, row.phone, String(row.raised), row.primaryOrganisation, row.secondaryOrganisation]
+        : [row.name, row.niatId, row.university, row.phone, row.email, row.primaryOrganisation, row.secondaryOrganisation],
+    ),
   ];
   return `\uFEFF${lines.map((line) => line.map(csvCell).join(",")).join("\r\n")}\r\n`;
 }
@@ -54,7 +61,7 @@ export async function programStudentExport(
     ok: true,
     data: {
       filename: scope === "enrolled" ? "enrolled-students.csv" : "not-enrolled-students.csv",
-      csv: enrollmentCsv(rows),
+      csv: enrollmentCsv(rows, scope),
     },
   };
 }
@@ -67,6 +74,7 @@ async function enrolledRows(programId: string): Promise<EnrollmentExportRow[]> {
       organisations: { select: { role: true, organisation: { select: { name: true } } } },
       student: {
         select: {
+          id: true,
           niatId: true,
           mobileNumber: true,
           universityName: true,
@@ -76,15 +84,52 @@ async function enrolledRows(programId: string): Promise<EnrollmentExportRow[]> {
       },
     },
   });
+  const raised = await raisedPullRequestCounts(
+    programId,
+    enrollments.map((enrollment) => enrollment.student.id),
+  );
   return enrollments.map((enrollment) => ({
     name: `${enrollment.student.user.firstName} ${enrollment.student.user.lastName}`,
     niatId: enrollment.student.niatId ?? "",
     university: enrollment.student.universityRef?.name || enrollment.student.universityName || "",
     phone: enrollment.student.mobileNumber ?? "",
     email: enrollment.student.user.email,
+    raised: raised.get(enrollment.student.id) ?? 0,
     primaryOrganisation: enrollment.organisations.find((choice) => choice.role === "PRIMARY")?.organisation.name ?? "",
     secondaryOrganisation: enrollment.organisations.find((choice) => choice.role === "SECONDARY")?.organisation.name ?? "",
   }));
+}
+
+/** Prep and sprint pull requests recorded for these students in this program. The same URL counts once. */
+async function raisedPullRequestCounts(programId: string, studentIds: string[]): Promise<Map<string, number>> {
+  if (studentIds.length === 0) {
+    return new Map();
+  }
+  const [sprintRows, prepRows] = await Promise.all([
+    db.sprintAssignment.findMany({
+      where: { enrollment: { programId, studentId: { in: studentIds } } },
+      select: { enrollment: { select: { studentId: true } }, submission: { select: { githubPrUrl: true } } },
+    }),
+    db.prepSubmission.findMany({
+      where: { programId, studentId: { in: studentIds } },
+      select: { studentId: true, githubPrUrl: true },
+    }),
+  ]);
+  const urls = new Map<string, Set<string>>();
+  for (const row of sprintRows) {
+    const current = urls.get(row.enrollment.studentId) ?? new Set<string>();
+    current.add(row.submission.githubPrUrl);
+    urls.set(row.enrollment.studentId, current);
+  }
+  for (const row of prepRows) {
+    if (!row.studentId) {
+      continue;
+    }
+    const current = urls.get(row.studentId) ?? new Set<string>();
+    current.add(row.githubPrUrl);
+    urls.set(row.studentId, current);
+  }
+  return new Map([...urls.entries()].map(([studentId, links]) => [studentId, links.size]));
 }
 
 async function availableRows(programId: string, productIds: string[]): Promise<EnrollmentExportRow[]> {
@@ -114,6 +159,7 @@ async function availableRows(programId: string, productIds: string[]): Promise<E
     university: student.studentProfile?.universityRef?.name || student.studentProfile?.universityName || "",
     phone: student.studentProfile?.mobileNumber ?? "",
     email: student.email,
+    raised: 0,
     primaryOrganisation: "",
     secondaryOrganisation: "",
   }));

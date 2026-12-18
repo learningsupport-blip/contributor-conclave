@@ -11,16 +11,17 @@ describe("enrollment csv", () => {
         university: "Hyderabad",
         phone: "+919800000000",
         email: "nakul@example.com",
+        raised: 3,
         primaryOrganisation: "AOSSIE",
         secondaryOrganisation: "FOSSASIA",
       },
     ]);
 
     expect(csv.startsWith("\uFEFF")).toBe(true);
-    expect(csv).toContain("Name,NIAT ID,NIAT university,Phone number,Email,Primary organisation,Secondary organisation");
+    expect(csv).toContain("Name,NIAT ID,NIAT university,Phone number,No of PR raised,Primary organisation,Secondary organisation");
     expect(csv).toContain("NIAT-1,Hyderabad,");
     expect(csv).toContain('"Nakul, ""N."""');
-    expect(csv).toContain("'+919800000000");
-    expect(csv).toContain("nakul@example.com,AOSSIE,FOSSASIA");
+    expect(csv).toContain("'+919800000000,3,AOSSIE,FOSSASIA");
+    expect(csv).not.toContain("nakul@example.com");
   });
 });

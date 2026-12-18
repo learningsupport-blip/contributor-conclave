@@ -343,6 +343,16 @@ describe("program enrollment management", () => {
         },
       },
     });
+    await db.prepSubmission.create({
+      data: {
+        programId: program.id,
+        organisationId: primary.id,
+        studentId: profileId,
+        githubPrUrl: `https://github.com/export-count/site/pull/${randomUUID()}`,
+        repository: "export-count/site",
+        raisedOn: new Date("2026-11-10T00:00:00.000Z"),
+      },
+    });
 
     const enrolled = await programStudentExport(superadminId, program.id, "enrolled");
     expect(enrolled.ok).toBe(true);
@@ -352,7 +362,9 @@ describe("program enrollment management", () => {
       expect(enrolled.data.csv).toContain(niatId);
       expect(enrolled.data.csv).toContain(campus.name);
       expect(enrolled.data.csv).toContain(phone);
-      expect(enrolled.data.csv).toContain("export-enrolled@program-enrollment-admin.example");
+      expect(enrolled.data.csv).toContain("No of PR raised");
+      expect(enrolled.data.csv).toContain(`,1,${primary.name}`);
+      expect(enrolled.data.csv).not.toContain("export-enrolled@program-enrollment-admin.example");
       expect(enrolled.data.csv).toContain(primary.name);
       expect(enrolled.data.csv).toContain(secondary.name);
       expect(enrolled.data.csv).not.toContain("Waiting Student");
